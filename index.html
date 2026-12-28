@@ -1,161 +1,224 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Planet Tracker — Solar System Explorer</title>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explorilla</title>
+<meta name="claude:search" content="A 3D jungle scavenging game where you play a gorilla, collect loot in ruins and a crystal cave, dodge monsters and sell finds for screws. Playable in a VR headset with arm-powered movement, or with keyboard or touch.">
 <style>
-:root{color-scheme:dark;--bg:#050914;--panel:#101a2d;--line:#263653;--muted:#9fb0ca;--text:#eef5ff;--accent:#65d9ff}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-#app{height:100%;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 45%,#10213b 0,#070d1b 55%,#03060d 100%)}
-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #263653;background:#091222eF;gap:10px}
-.brand{font-weight:850;letter-spacing:.08em}.brand span{color:var(--accent)}.sub{font-size:11px;color:var(--muted)}
-main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:10px;padding:10px;min-height:0;flex:1}
-#stage{position:relative;min-width:0;min-height:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at center,#101c32 0,#070d19 65%,#030711 100%)}
-canvas{width:100%;height:100%;display:block;touch-action:none}
-.hud{position:absolute;left:12px;top:10px;padding:8px 10px;background:#08111fce;border:1px solid #30415e;border-radius:10px;font-size:12px;pointer-events:none}
-#hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;color:#b6c5dc;background:#08111fce;padding:7px 10px;border-radius:20px;white-space:nowrap;pointer-events:none}
-aside{display:flex;flex-direction:column;gap:9px;min-height:0;overflow:auto}
-.panel{background:#0d1728eF;border:1px solid var(--line);border-radius:14px;padding:12px}
-h2{font-size:13px;margin:0 0 9px;letter-spacing:.08em;text-transform:uppercase;color:#b9cce5}
-#selectedName{font-size:21px;font-weight:800;margin-bottom:3px}
-#selectedDesc{font-size:12px;color:var(--muted);line-height:1.4}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.stat{background:#14223a;border-radius:9px;padding:8px}.stat small{display:block;color:var(--muted);font-size:10px}.stat b{font-size:13px}
-.controls{display:flex;gap:6px;flex-wrap:wrap}
-button,select,input{font:inherit;color:var(--text);background:#172741;border:1px solid #354b6d;border-radius:9px;padding:8px}
-button{cursor:pointer;font-weight:650}button:active{transform:scale(.97)}button.primary{background:#12506a;border-color:#2686a6}
-.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;font-size:12px;color:var(--muted)}
-input[type=datetime-local]{width:100%;font-size:12px}input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
-#planetList{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.planetBtn{display:flex;align-items:center;gap:7px;text-align:left;font-size:11px;padding:7px}
-.dot{width:9px;height:9px;border-radius:50%;flex:none}
-#mission{font-size:12px;line-height:1.45;color:#c9d7eb}
-footer{font-size:10px;color:#8092ae;padding:0 13px 8px}
-@media(max-width:720px){main{grid-template-columns:1fr;grid-template-rows:minmax(230px,1fr) auto;overflow:auto}#stage{min-height:280px}aside{display:grid;grid-template-columns:1fr 1fr;overflow:visible}.panel{min-width:0}#planetPanel{grid-column:1/-1}#controlsPanel{grid-column:1/-1}footer{padding-bottom:5px}}
-</style>
-</head>
-<body>
-<div id="app">
-<header><div><div class="brand">PLANET <span>TRACKER</span></div><div class="sub">A real-orbit solar system explorer</div></div><div class="sub" id="clock">Loading date…</div></header>
-<main>
-<section id="stage">
-<canvas id="space"></canvas>
-<div class="hud"><b>HELIOCENTRIC VIEW</b><br><span id="dateLabel">Calculating…</span></div>
-<div id="hint">Tap a planet to inspect it · Pinch or use zoom buttons</div>
-</section>
-<aside>
-<div class="panel" id="planetPanel">
-<h2>Selected world</h2><div id="selectedName">Earth</div><div id="selectedDesc">Our home planet.</div>
-<div class="stats">
-<div class="stat"><small>Distance from Sun</small><b id="dist">—</b></div>
-<div class="stat"><small>Orbital period</small><b id="period">—</b></div>
-<div class="stat"><small>Solar longitude</small><b id="longitude">—</b></div>
-<div class="stat"><small>Position</small><b id="coords">—</b></div>
-</div>
-</div>
-<div class="panel" id="controlsPanel">
-<h2>Time controls</h2>
-<input id="dateInput" type="datetime-local">
-<div class="controls" style="margin-top:8px">
-<button class="primary" id="nowBtn">Now</button><button id="playBtn">▶ Play time</button><button id="dayBtn">+ 1 day</button>
-</div>
-<div class="row"><span>Time speed</span><select id="speed"><option value="1">1 day / sec</option><option value="7">1 week / sec</option><option value="30" selected>1 month / sec</option><option value="365">1 year / sec</option><option value="3650">10 years / sec</option></select></div>
-<div class="row"><span>Zoom</span><span id="zoomText">1×</span></div>
-<input id="zoom" type="range" min=".55" max="3.5" step=".05" value="1">
-</div>
-<div class="panel">
-<h2>Find a planet</h2><div id="planetList"></div>
-</div>
-<div class="panel">
-<h2>Explorer mission</h2><div id="mission">Mission: Find the outermost planet. Tap Neptune in the planet list to complete your first mission!</div>
-<div class="controls" style="margin-top:8px"><button id="missionBtn">New mission</button><button id="resetBtn">Reset view</button></div>
-</div>
-</aside>
-</main>
-<footer>Positions use JPL's approximate Keplerian elements (valid 1800–2050). Orbit sizes and planet sizes are visually adjusted; distances and calculated positions are approximate, not a live spacecraft-navigation feed.</footer>
-</div>
+:root{box-sizing:border-box;color-scheme:dark;--ink:#eef3e4;--moss:#14231a;--leaf:#b7d66b;--clay:#c4532f;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--moss);color:var(--ink);font-family:Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+#hud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none;font-size:18px}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:8vh 7vw;background:linear-gradient(transparent 20%,rgba(8,18,10,.92))}
+h1{font-size:clamp(40px,9vw,92px);margin:0;font-weight:400;line-height:1}
+p{max-width:34em;line-height:1.5}
+button{font:inherit;font-size:18px;padding:12px 22px;border:0;border-radius:4px;background:var(--leaf);color:var(--moss);cursor:pointer;margin:0 8px 8px 0}
+#jump{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:none}
+</style></head><body>
+<div id="hud"></div>
+<div id="menu"><h1>Explorilla</h1>
+<p>Scavenge the jungle, ruins and crystal cave, sell loot for screws, and avoid what lives there.</p>
+<p>Grab: E, the Grab button, or VR grip.<br>Keyboard: WASD to run, drag to look, Space to jump, hold Space against a trunk to climb.<br>Touch: left side moves, right side looks.<br>VR: push off the ground and trees with your hands.</p>
+<div id="btns"><button id="play">Play</button></div></div>
+<button id="jump">Jump</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script>
-(() => {
-const planets = [
-{name:"Mercury",color:"#b8b0a6",a:.38709927,ad:.00000037,e:.20563593,ed:.00001906,I:7.00497902,Id:-.00594749,L:252.25032350,Ld:149472.67411175,p:77.45779628,pd:.16047689,node:48.33076593,nd:-.12534081,period:87.969,desc:"The smallest planet, racing around the Sun in just under 88 days.",size:4},
-{name:"Venus",color:"#e7bd83",a:.72333566,ad:.00000390,e:.00677672,ed:-.00004107,I:3.39467605,Id:-.00078890,L:181.97909950,Ld:58517.81538729,p:131.60246718,pd:.00268329,node:76.67984255,nd:-.27769418,period:224.701,desc:"A bright, cloudy world with an extremely hot surface.",size:6},
-{name:"Earth",color:"#55aaff",a:1.00000261,ad:.00000562,e:.01671123,ed:-.00004392,I:-.00001531,Id:-.01294668,L:100.46457166,Ld:35999.37244981,p:102.93768193,pd:.32327364,node:0,nd:0,period:365.256,desc:"Our home planet, the only world known to support life.",size:6},
-{name:"Mars",color:"#ed7657",a:1.52371034,ad:.00001847,e:.09339410,ed:.00007882,I:1.84969142,Id:-.00813131,L:-4.55343205,Ld:19140.30268499,p:-23.94362959,pd:.44441088,node:49.55953891,nd:-.29257343,period:686.98,desc:"The red planet, home to giant volcanoes and ancient river valleys.",size:5},
-{name:"Jupiter",color:"#d9b18b",a:5.20288700,ad:-.00011607,e:.04838624,ed:-.00013253,I:1.30439695,Id:-.00183714,L:34.39644051,Ld:3034.74612775,p:14.72847983,pd:.21252668,node:100.47390909,nd:.20469106,period:4332.59,desc:"The largest planet, with a famous Great Red Spot and many moons.",size:10},
-{name:"Saturn",color:"#e5cf91",a:9.53667594,ad:-.00125060,e:.05386179,ed:-.00050991,I:2.48599187,Id:.00193609,L:49.95424423,Ld:1222.49362201,p:92.59887831,pd:-.41897216,node:113.66242448,nd:-.28867794,period:10759.2,desc:"A gas giant surrounded by a spectacular system of rings.",size:9},
-{name:"Uranus",color:"#83d9dc",a:19.18916464,ad:-.00196176,e:.04725744,ed:-.00004397,I:.77263783,Id:-.00242939,L:313.23810451,Ld:428.48202785,p:170.95427630,pd:.40805281,node:74.01692503,nd:.04240589,period:30688.5,desc:"An ice giant that rotates tipped dramatically on its side.",size:8},
-{name:"Neptune",color:"#547dff",a:30.06992276,ad:.00026291,e:.00859048,ed:.00005105,I:1.77004347,Id:.00035372,L:-55.12002969,Ld:218.45945325,p:44.96476227,pd:-.32241464,node:131.78422574,nd:-.00508664,period:60182,desc:"A distant, deep-blue ice giant with powerful winds.",size:8}
-];
-const $=id=>document.getElementById(id), canvas=$("space"),ctx=canvas.getContext("2d");
-let date=new Date(),selected="Earth",playing=false,last=0,zoom=1,missionTarget="Neptune",missionDone=false,stars=[];
-const rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI,mod=(n,m)=>((n%m)+m)%m;
-function julian(d){return d.getTime()/86400000+2440587.5}
-function position(p,d){
- const T=(julian(d)-2451545)/36525;
- const a=p.a+p.ad*T,e=p.e+p.ed*T,I=rad(p.I+p.Id*T),L=rad(p.L+p.Ld*T),peri=rad(p.p+p.pd*T),node=rad(p.node+p.nd*T);
- const M=mod(L-peri+Math.PI,2*Math.PI)-Math.PI;
- let E=M;for(let i=0;i<12;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
- const xv=a*(Math.cos(E)-e),yv=a*Math.sqrt(1-e*e)*Math.sin(E),w=peri-node;
- const x=(Math.cos(node)*Math.cos(w)-Math.sin(node)*Math.sin(w)*Math.cos(I))*xv+(-Math.cos(node)*Math.sin(w)-Math.sin(node)*Math.cos(w)*Math.cos(I))*yv;
- const y=(Math.sin(node)*Math.cos(w)+Math.cos(node)*Math.sin(w)*Math.cos(I))*xv+(-Math.sin(node)*Math.sin(w)+Math.cos(node)*Math.cos(w)*Math.cos(I))*yv;
- return {x,y,r:Math.hypot(x,y),lon:mod(deg(Math.atan2(y,x)),360)};
+const T=THREE,$=id=>document.getElementById(id),V=(x,y,z)=>new T.Vector3(x,y,z),R=Math.random;
+const ren=new T.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
+ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.xr.enabled=true;
+document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x9fb8a4);scene.fog=new T.FogExp2(0x9fb8a4,.028);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200),rig=new T.Group();rig.add(cam);scene.add(rig);
+scene.add(new T.HemisphereLight(0xdcefe6,0x3a2c18,.8));
+const sun=new T.DirectionalLight(0xffe2b0,2);sun.position.set(18,35,10);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32});sun.shadow.bias=-.0005;scene.add(sun);
+
+function tex(base,marks,n,w,h,rep){
+ const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+ g.fillStyle=base;g.fillRect(0,0,512,512);
+ for(let i=0;i<n;i++){g.fillStyle=marks[i%marks.length];g.globalAlpha=.3+R()*.6;g.fillRect(R()*512,R()*512,1+R()*w,1+R()*h)}
+ const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);t.encoding=T.sRGBEncoding;return t;
 }
-function fmtDate(d){return d.toLocaleString(undefined,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})}
-function updateInfo(){
- const p=planets.find(x=>x.name===selected),q=position(p,date);
- $("selectedName").textContent=p.name;$("selectedDesc").textContent=p.desc;
- $("dist").textContent=q.r.toFixed(3)+" AU";$("period").textContent=p.period.toLocaleString()+" days";
- $("longitude").textContent=q.lon.toFixed(1)+"°";$("coords").textContent=q.x.toFixed(3)+", "+q.y.toFixed(3)+" AU";
- $("dateLabel").textContent=fmtDate(date);$("clock").textContent="SIMULATION DATE · "+fmtDate(date);
- $("dateInput").value=new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+const bark=tex('#4a3624',['#2a1d12','#6d5138','#566036'],2600,6,60,2),
+ soil=tex('#3b3a20',['#5c6b2a','#2a2113','#7a5a2c','#88963f'],14000,7,7,14),
+ stone=tex('#6a6d64',['#4b4e47','#8a8d82','#4f6130'],5000,10,8,2);
+const std=(map,o)=>new T.MeshStandardMaterial(Object.assign({map,roughness:.95,bumpMap:map,bumpScale:.06},o));
+function mesh(g,m,x,y,z,p=scene){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+mesh(new T.CircleGeometry(40,64),std(soil),0,0,0).rotation.x=-Math.PI/2;
+
+// every solid is an upright cylinder: {x,z,r,h}
+const solids=[];
+function solid(x,z,r,h,mat){solids.push({x,z,r,h});mesh(new T.CylinderGeometry(r*.92,r,h,20),mat,x,h/2,z)}
+const barkM=std(bark),stoneM=std(stone,{bumpScale:.12});
+for(let i=0;i<26;i++){const a=i*2.4,d=5+i*.95;solid(Math.cos(a)*d,Math.sin(a)*d,.5+R()*.6,9+R()*8,barkM)}
+[[3,2,1.3,.7],[4.6,3.4,1,1.5],[-4,3,1.6,1],[-6,1.4,1,2.1],[0,-7,2,1.2],[1.8,-9,1.2,2.4],[9,-3,1.5,1.4],[-10,-8,1.8,1.8]].forEach(s=>solid(...s,stoneM));
+
+// leaves and grass, instanced
+function scatter(geo,color,n,place){
+ const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.8}),n),d=new T.Object3D(),c=new T.Color();
+ for(let i=0;i<n;i++){place(d,i);d.updateMatrix();m.setMatrixAt(i,d.matrix);m.setColorAt(i,c.setScalar(.55+R()*.7))}
+ m.receiveShadow=true;scene.add(m);return m;
 }
-function resize(){const r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,r.width*dpr);canvas.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
-function draw(){
- const w=canvas.clientWidth,h=canvas.clientHeight,cx=w/2,cy=h/2,base=Math.min(w,h)*.46*zoom;
- ctx.clearRect(0,0,w,h);
- if(!stars.length){for(let i=0;i<180;i++)stars.push([Math.random(),Math.random(),Math.random()*1.4+.2])}
- stars.forEach(s=>{ctx.fillStyle="rgba(190,215,255,"+(s[2]/2)+")";ctx.beginPath();ctx.arc(s[0]*w,s[1]*h,s[2]*.55,0,Math.PI*2);ctx.fill()});
- // Logarithmic map scale keeps outer planets visible while preserving real orbital angles.
- const scale=r=>base*Math.log1p(r*1.2)/Math.log1p(30*1.2);
- const center={x:cx,y:cy};
- planets.forEach(p=>{
-   ctx.beginPath();for(let a=0;a<=360;a+=2){const t=rad(a),rr=p.a*(1-p.e*p.e)/(1+p.e*Math.cos(t));const x=cx+Math.cos(t)*scale(rr),y=cy-Math.sin(t)*scale(rr);if(a===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.strokeStyle="#34476288";ctx.lineWidth=1;ctx.stroke();
- });
- // Sun
- const glow=ctx.createRadialGradient(cx,cy,1,cx,cy,25);glow.addColorStop(0,"#fff7c2");glow.addColorStop(.25,"#ffcb52");glow.addColorStop(1,"#ff8b1b00");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(cx,cy,25,0,Math.PI*2);ctx.fill();
- ctx.fillStyle="#ffe08a";ctx.beginPath();ctx.arc(cx,cy,6,0,Math.PI*2);ctx.fill();
- ctx.fillStyle="#fff1bd";ctx.font="11px system-ui";ctx.fillText("SUN",cx+10,cy-10);
- planets.forEach(p=>{
-  const q=position(p,date),s=scale(q.r),x=cx+q.x/q.r*s,y=cy-q.y/q.r*s,rr=p.size*(w<500?.78:1);
-  if(p.name===selected){ctx.beginPath();ctx.arc(x,y,rr+8,0,Math.PI*2);ctx.strokeStyle="#ffffffaa";ctx.lineWidth=1.5;ctx.stroke()}
-  ctx.shadowColor=p.color;ctx.shadowBlur=12;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
-  if(p.name==="Saturn"){ctx.save();ctx.translate(x,y);ctx.rotate(-.3);ctx.strokeStyle="#e8d29b";ctx.lineWidth=2.4;ctx.beginPath();ctx.ellipse(0,0,rr+7,rr*1.8,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
-  ctx.fillStyle="#eaf2ff";ctx.font="11px system-ui";ctx.fillText(p.name,x+rr+5,y+4);
- });
+const leaf=new T.CircleGeometry(.3,6);leaf.scale(1,.5,1);
+scatter(leaf,0x4f7d2c,9000,(d,i)=>{const s=solids[i%26],a=R()*7,q=R()*3.2;d.position.set(s.x+Math.cos(a)*q,s.h+(R()-.5)*2.4,s.z+Math.sin(a)*q);d.rotation.set(R()*3,R()*3,R()*3);d.scale.setScalar(.7+R())});
+const blade=new T.ConeGeometry(.025,.35,3);blade.translate(0,.17,0);
+scatter(blade,0x6c8f33,7000,d=>{const a=R()*7,q=Math.sqrt(R())*38;d.position.set(Math.cos(a)*q,0,Math.sin(a)*q);d.rotation.set((R()-.5)*.6,R()*3,(R()-.5)*.6);d.scale.setScalar(.5+R())});
+
+const skin=new T.MeshStandardMaterial({color:0x2b2422,roughness:.6}),eye=new T.MeshStandardMaterial({color:0x120a05,roughness:.1});
+const hairG=new T.ConeGeometry(.008,.09,3);hairG.translate(0,.045,0);
+function furry(geo,mat,x,y,z,p){
+ const o=mesh(geo,mat,x,y,z,p),pos=geo.attributes.position,nor=geo.attributes.normal;
+ const h=new T.InstancedMesh(hairG,mat,700),d=new T.Object3D(),up=V(0,1,0),n=V(0,0,0);
+ for(let i=0;i<700;i++){const k=R()*pos.count|0;d.position.fromBufferAttribute(pos,k);n.fromBufferAttribute(nor,k);n.y-=.8;d.quaternion.setFromUnitVectors(up,n.normalize());d.scale.setScalar(.6+R());d.updateMatrix();h.setMatrixAt(i,d.matrix)}
+ o.add(h);return o;
 }
-function select(name){selected=name;updateInfo();draw();if(name===missionTarget){missionDone=true;$("mission").textContent="Mission complete! You found "+name+". Choose New mission to explore another planet."}}
-function buildList(){ $("planetList").innerHTML="";planets.forEach(p=>{const b=document.createElement("button");b.className="planetBtn";b.innerHTML='<span class="dot" style="background:'+p.color+'"></span>'+p.name;b.onclick=()=>select(p.name);$("planetList").appendChild(b)})}
-function newMission(){const choices=planets.filter(p=>p.name!==selected);missionTarget=choices[Math.floor(Math.random()*choices.length)].name;missionDone=false;$("mission").textContent="Mission: Find "+missionTarget+". Tap its planet or choose it from the list."}
-$("nowBtn").onclick=()=>{date=new Date();updateInfo();draw()};
-$("dateInput").onchange=e=>{if(e.target.value){date=new Date(e.target.value);updateInfo();draw()}};
-$("dayBtn").onclick=()=>{date=new Date(date.getTime()+86400000);updateInfo();draw()};
-$("playBtn").onclick=()=>{playing=!playing;$("playBtn").textContent=playing?"Ⅱ Pause time":"▶ Play time";last=0};
-$("speed").onchange=()=>{};
-$("zoom").oninput=e=>{zoom=+e.target.value;$("zoomText").textContent=zoom.toFixed(2)+"×";draw()};
-$("missionBtn").onclick=newMission;
-$("resetBtn").onclick=()=>{$("zoom").value=1;zoom=1;$("zoomText").textContent="1×";draw()};
-function loop(t){if(playing){if(last){const days=+( $("speed").value );date=new Date(date.getTime()+(t-last)*days*86400000/1000);updateInfo();draw()}last=t}else last=0;requestAnimationFrame(loop)}
-let pointers=[];
-canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);pointers.push({id:e.pointerId,x:e.offsetX,y:e.offsetY})});
-canvas.addEventListener("pointerup",e=>{
- const start=pointers.find(p=>p.id===e.pointerId);if(start&&pointers.length===1){const w=canvas.clientWidth,h=canvas.clientHeight,cx=w/2,cy=h/2,base=Math.min(w,h)*.46*zoom,scale=r=>base*Math.log1p(r*1.2)/Math.log1p(30*1.2);let nearest=null,dist=1e9;
- planets.forEach(p=>{const q=position(p,date),s=scale(q.r),x=cx+q.x/q.r*s,y=cy-q.y/q.r*s,d=Math.hypot(e.offsetX-x,e.offsetY-y);if(d<dist){dist=d;nearest=p.name}});
- if(nearest&&dist<30)select(nearest);
- }pointers=pointers.filter(p=>p.id!==e.pointerId)
+const me={name:'You',p:rig.position,vy:0},vel=V(0,0,0);
+
+function collide(p,rad,eh){
+ let top=0,wall=false;
+ for(const s of solids){const dx=p.x-s.x,dz=p.z-s.z,d=Math.hypot(dx,dz),m=s.r+rad;
+  if(d>=m)continue;
+  if(p.y>=s.h-eh)top=Math.max(top,s.h);else{p.x=s.x+dx/(d||1)*m;p.z=s.z+dz/(d||1)*m;wall=true}}
+ const q=Math.hypot(p.x,p.z);if(q>38){p.x*=38/q;p.z*=38/q}
+ return{top,wall};
+}
+const inside=(v,m)=>v.y<m||solids.some(s=>v.y<s.h+m&&Math.hypot(v.x-s.x,v.z-s.z)<s.r+m);
+
+// VR hands
+const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);rig.add(c);
+ const ray=ren.xr.getController(i);rig.add(ray);ray.addEventListener('selectstart',()=>{if(!on)begin()});
+ furry(new T.SphereGeometry(.07,12,10),new T.MeshStandardMaterial({color:0x211c19}),0,0,0,c);
+ return{c,anchor:null}});
+const board=document.createElement('canvas');board.width=512;board.height=64;
+const boardT=new T.CanvasTexture(board),sign=new T.Sprite(new T.SpriteMaterial({map:boardT,depthTest:false}));
+sign.scale.set(1,.125,1);sign.position.set(0,.35,-1.3);sign.visible=false;cam.add(sign);
+
+let on=false,yaw=0,pitch=0;
+const keys={},stick={x:0,y:0},touches={};
+let turned=false;
+function snapTurn(){
+ let x=0;for(const s of ren.xr.getSession().inputSources)if(s.handedness=='right'&&s.gamepad)x=s.gamepad.axes[2]||0;
+ if(Math.abs(x)<.3)turned=false;
+ if(turned||Math.abs(x)<.7)return;
+ turned=true;
+ const a=-Math.sign(x)*Math.PI/6,up=V(0,1,0),head=cam.getWorldPosition(V(0,0,0));
+ const off=me.p.clone().sub(head);off.y=0;off.applyAxisAngle(up,a);
+ me.p.x=head.x+off.x;me.p.z=head.z+off.z;rig.rotation.y+=a;vel.applyAxisAngle(up,a);
+ hands.forEach(h=>h.anchor=null);
+}
+function start(){rig.rotation.y=yaw;vel.set(0,0,0);on=true;$('menu').style.display='none';if('ontouchstart'in window)$('jump').style.display='block'}
+$('play').onclick=start;
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)return;const b=document.createElement('button');b.textContent='Enter VR';$('btns').append(b);
+ b.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});ren.xr.setFoveation(1);sun.shadow.mapSize.set(1024,1024);await ren.xr.setSession(s);sign.visible=true;begin()}catch(e){b.textContent='VR is blocked in this view'}}}).catch(()=>{});
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code=='Space')e.preventDefault()});
+addEventListener('keyup',e=>keys[e.code]=0);
+const el=ren.domElement;
+el.onpointerdown=e=>{touches[e.pointerId]={x:e.clientX,y:e.clientY,move:e.pointerType=='touch'&&e.clientX<innerWidth/2};el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{const t=touches[e.pointerId];if(!t)return;
+ if(t.move){stick.x=Math.max(-1,Math.min(1,(e.clientX-t.x)/50));stick.y=Math.max(-1,Math.min(1,(e.clientY-t.y)/50))}
+ else{yaw-=(e.clientX-t.x)*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch-(e.clientY-t.y)*.005));t.x=e.clientX;t.y=e.clientY}};
+el.onpointerup=el.onpointercancel=e=>{if(touches[e.pointerId]?.move)stick.x=stick.y=0;delete touches[e.pointerId]};
+$('jump').onpointerdown=()=>keys.Space=1;$('jump').onpointerup=$('jump').onpointercancel=()=>keys.Space=0;
+
+function moveFlat(dt){
+ rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);cam.position.set(0,1.4,0);
+ const x=(keys.KeyD||0)-(keys.KeyA||0)+stick.x,z=(keys.KeyS||0)-(keys.KeyW||0)+stick.y,l=Math.max(1,Math.hypot(x,z))/5.2;
+ me.p.x+=(x*Math.cos(yaw)+z*Math.sin(yaw))/l*dt;me.p.z+=(z*Math.cos(yaw)-x*Math.sin(yaw))/l*dt;
+ const c=collide(me.p,.4,.25);
+ if(c.wall&&keys.Space)me.vy=3.5;
+ me.vy-=14*dt;me.p.y+=me.vy*dt;
+ if(me.p.y<=c.top){me.p.y=c.top;me.vy=keys.Space?6:0}
+}
+function moveVR(dt){
+ snapTurn();
+ rig.updateMatrixWorld(true);
+ const push=V(0,0,0);let n=0;
+ for(const h of hands){const w=h.c.getWorldPosition(V(0,0,0));
+  if(h.anchor&&!inside(w,.11))h.anchor=null;
+  if(!h.anchor&&inside(w,.06))h.anchor=w.clone();
+  if(h.anchor){push.add(h.anchor).sub(w);n++}}
+ if(n){push.divideScalar(n);me.p.add(push);vel.lerp(push.divideScalar(dt),.35).clampLength(0,8)}
+ else{vel.y-=9.8*dt;me.p.addScaledVector(vel,dt)}
+ const head=cam.getWorldPosition(V(0,0,0)),b=head.clone();b.y=me.p.y;
+ const before=b.clone(),c=collide(b,.25,.3);me.p.x+=b.x-before.x;me.p.z+=b.z-before.z;
+ if(me.p.y<c.top){me.p.y=c.top;vel.y=Math.max(0,vel.y);if(!n){vel.x*=.85;vel.z*=.85}}
+}
+// ---- scavenge mode ----
+let screws=0,hp=3,hurt=0,note='',noteT=0,last='';
+try{screws=+localStorage.getItem('screws')||0}catch(e){}
+const save=()=>{try{localStorage.setItem('screws',screws)}catch(e){}};
+const say=t=>{note=t;noteT=3};
+const flat=(color,glow=0)=>new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:glow,roughness:.5,metalness:.3});
+const box=(w,h,d,c,x,y,z,p,g)=>mesh(new T.BoxGeometry(w,h,d),flat(c,g),x,y,z,p);
+// areas: ruins (north-east) and crystal cave (south-west)
+for(let i=0;i<8;i++){const a=i*.785;solid(20+Math.cos(a)*6,18+Math.sin(a)*6,.6,i%2?2.2:4,stoneM);if(i!=1)solid(-20+Math.cos(a)*7,-18+Math.sin(a)*7,1.6,3+i%3,stoneM)}
+for(let i=0;i<14;i++){const c=mesh(new T.ConeGeometry(.25,1+R(),5),flat(0x55d8ff,1),-20+(R()-.5)*9,.5,-18+(R()-.5)*9)}
+const lamp=new T.PointLight(0x55d8ff,2,16);lamp.position.set(-20,3,-18);scene.add(lamp);
+// sell machine at camp
+const sell=V(-2.5,0,-3);
+box(1,1.8,.7,0xc4532f,sell.x,.9,sell.z);box(.7,.45,.05,0xb7d66b,sell.x,1.35,sell.z+.36,scene,.8);box(.6,.2,.3,0x222222,sell.x,.7,sell.z+.4);
+function label(t,pos,y){const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.font='36px Georgia';g.textAlign='center';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=6;g.strokeText(t,256,44);g.fillText(t,256,44);const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));sp.scale.set(2.6,.33,1);sp.position.set(pos.x,y,pos.z);scene.add(sp)}
+label('Sell here. Empty hand: stun stick, 40',sell,2.25);// items
+const kinds={gear:[5,0x9aa0a6,new T.TorusGeometry(.13,.05,8,12)],radio:[12,0x3f6f68,new T.BoxGeometry(.32,.2,.12)],idol:[30,0xe0b030,new T.OctahedronGeometry(.18)],crystal:[22,0x55d8ff,new T.ConeGeometry(.1,.35,6)],stick:[0,0xffe14a,new T.CylinderGeometry(.03,.03,.8,8)]};
+const items=[],spots={gear:[0,0,30],radio:[0,0,30],idol:[20,18,4],crystal:[-20,-18,5]};
+function spawn(it){const[x,z,r]=spots[it.k],v=V(x+(R()-.5)*2*r,.2,z+(R()-.5)*2*r);if(inside(v,.2)||v.distanceTo(sell)<6)return spawn(it);it.m.position.copy(v);it.m.visible=true}
+function add(k){const m=mesh(kinds[k][2],flat(kinds[k][1],k=='gear'||k=='radio'?.25:.6),0,.2,0);const it={k,m,held:null};items.push(it);return it}
+for(const[k,n]of[['gear',9],['radio',7],['idol',4],['crystal',6]])for(let i=0;i<n;i++)spawn(add(k));
+// holders: two VR hands, or one in front of the camera
+const front=new T.Object3D();front.position.set(.25,-.2,-.6);cam.add(front);
+const handPos=h=>h.getWorldPosition(V(0,0,0));
+function grab(h){
+ if(!on)return;const w=handPos(h),vr=ren.xr.isPresenting,near=(t,d)=>Math.hypot(w.x-t.x,w.z-t.z)<d;
+ let best=null,bd=vr?.6:2.2;for(const it of items)if(it.m.visible&&!it.held){const d=it.m.position.distanceTo(w);if(d<bd){bd=d;best=it}}
+ if(best){best.held=h;return}
+ if(near(sell,vr?1.2:2.2)){if(screws<40)return say('Stun stick costs 40 screws');screws-=40;save();add('stick').held=h;say('Stun stick bought')}
+}
+function release(h){
+ const it=items.find(i=>i.held===h);if(!it)return;it.held=null;const p=it.m.position;
+ if(it.k!='stick'&&Math.hypot(p.x-sell.x,p.z-sell.z)<2){screws+=kinds[it.k][0];save();say('Sold '+it.k+' for '+kinds[it.k][0]+' screws');it.m.visible=false;setTimeout(()=>spawn(it),20000)}
+ else{const v=p.clone();v.y=0;const c=collide(v,.1,9);p.y=c.top+.2}
+}
+for(const h of hands){h.ray=h.ray||null}
+[0,1].forEach(i=>{const g=ren.xr.getControllerGrip(i),r=ren.xr.getController(i);r.addEventListener('squeezestart',()=>grab(g));r.addEventListener('squeezeend',()=>release(g))});
+const useKey=()=>items.some(i=>i.held===front)?release(front):grab(front);
+addEventListener('keydown',e=>{if(e.code=='KeyE'&&!e.repeat)useKey()});
+$('jump').insertAdjacentHTML('afterend','<button id="use" style="position:fixed;right:110px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:none">Grab</button>');
+$('use').onclick=useKey;
+// monsters: stalker only moves unseen, crawler is fast, brute is big and slow
+function monster(name,x,z,color,sx,sy,speed,range){
+ const g=new T.Group(),skinM=flat(color);mesh(new T.SphereGeometry(.45,14,10),skinM,0,.9,0,g).scale.set(sx,sy,sx);
+ for(const s of[-1,1]){mesh(new T.SphereGeometry(.07,8,8),flat(0xff2010,2),s*.15,.9+sy*.2,.43*sx,g);box(.12,1,.12,color,s*.5*sx,.55,0,g).rotation.z=s*.35}
+ g.position.set(x,0,z);scene.add(g);return{name,g,home:V(x,0,z),speed,range,stun:0}
+}
+const monsters=[monster('Stalker',14,-14,0xcfd3c4,.6,2,4.2,16),monster('Crawler',-20,-18,0x2a1638,1.3,.6,4.6,11),monster('Brute',20,18,0x5a2a20,1.8,1.7,2.8,13)];
+function begin(){start();hp=3;monsters.forEach(o=>{o.g.position.copy(o.home)});
+ $('use').style.display='ontouchstart'in window?'block':'none';say('Find loot, carry it to the sell machine')}
+function scav(dt,time){
+ const head=cam.getWorldPosition(V(0,0,0)),look=cam.getWorldDirection(V(0,0,0));
+ for(const it of items)if(it.held){it.held.getWorldPosition(it.m.position);it.held.getWorldQuaternion(it.m.quaternion)}
+ hurt-=dt;
+ for(const o of monsters){const p=o.g.position;o.stun-=dt;
+  if(items.some(i=>i.k=='stick'&&i.held&&Math.hypot(i.m.position.x-p.x,i.m.position.z-p.z)<1.4)){if(o.stun<0)say(o.name+' stunned');o.stun=6}
+  if(o.stun>0)continue;
+  const safe=Math.hypot(me.p.x,me.p.z)<8,hunt=!safe&&p.distanceTo(me.p)<o.range,to=(hunt?me.p:o.home).clone().sub(p);to.y=0;
+  const seen=o.name=='Stalker'&&p.clone().setY(1).sub(head).normalize().dot(look)>.7;
+  if(!seen&&to.length()>.3){p.addScaledVector(to.normalize(),o.speed*(hunt?1:.4)*dt);o.g.rotation.y=Math.atan2(to.x,to.z);p.y=collide(p.setY(0),.4,0).top}
+  if(hurt<0&&Math.hypot(p.x-me.p.x,p.z-me.p.z)<1&&Math.abs(p.y-me.p.y)<2){hp--;hurt=2.5;say(o.name+' hit you');
+   if(!hp){items.forEach(i=>{if(i.held){i.held=null;i.m.position.y=.2}});screws=Math.floor(screws*.8);save();me.p.set(0,0,0);vel.set(0,0,0);me.vy=0;hands.forEach(h=>h.anchor=null);hp=3;say('Knocked out. You lost a fifth of your screws')}}
+ }
+}
+$('play').onclick=begin;
+const clock=new T.Clock();
+ren.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.033),time=clock.elapsedTime;
+ if(on){
+  ren.xr.isPresenting?moveVR(dt):moveFlat(dt);
+  noteT-=dt;scav(dt,time);const text=noteT>0?note:'Screws '+screws+'   Health '+hp;
+  if(text!=last){last=text;$('hud').textContent=text;const g=board.getContext('2d');g.clearRect(0,0,512,64);g.fillStyle='#fff';g.font='28px Georgia';g.textAlign='center';g.fillText(text,256,42);boardT.needsUpdate=true}
+ }else{rig.rotation.y=time*.05;cam.position.set(0,2.6,0);cam.rotation.x=-.1}
+ ren.render(scene,cam);
 });
-window.addEventListener("resize",resize);
-buildList();select("Earth");newMission();resize();requestAnimationFrame(loop);
-})();
-</script>
-</body></html>
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+</script></body></html>
