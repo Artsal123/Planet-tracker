@@ -30,7 +30,7 @@ ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
 ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.xr.enabled=true;
 document.body.prepend(ren.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0x9fb8a4);scene.fog=new T.FogExp2(0x9fb8a4,.028);
-const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200),rig=new T.Group();rig.add(cam);scene.add(rig);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200),rig=new T.Group(),body=new T.Group();rig.add(body);body.add(cam);scene.add(rig);
 scene.add(new T.HemisphereLight(0xdcefe6,0x3a2c18,.8));
 const sun=new T.DirectionalLight(0xffe2b0,2);sun.position.set(18,35,10);sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32});sun.shadow.bias=-.0005;scene.add(sun);
@@ -87,8 +87,8 @@ function collide(p,rad,eh){
 const inside=(v,m)=>v.y<m||solids.some(s=>v.y<s.h+m&&Math.hypot(v.x-s.x,v.z-s.z)<s.r+m);
 
 // VR hands
-const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);rig.add(c);
- const ray=ren.xr.getController(i);rig.add(ray);ray.addEventListener('selectstart',()=>{if(!on)begin()});
+const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);body.add(c);
+ const ray=ren.xr.getController(i);body.add(ray);ray.addEventListener('selectstart',()=>{if(!on)begin()});
  furry(new T.SphereGeometry(.07,12,10),new T.MeshStandardMaterial({color:0x211c19}),0,0,0,c);
  return{c,anchor:null}});
 const board=document.createElement('canvas');board.width=512;board.height=64;
@@ -123,7 +123,7 @@ el.onpointerup=el.onpointercancel=e=>{if(touches[e.pointerId]?.move)stick.x=stic
 $('jump').onpointerdown=()=>keys.Space=1;$('jump').onpointerup=$('jump').onpointercancel=()=>keys.Space=0;
 
 function moveFlat(dt){
- rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);cam.position.set(0,1.4,0);
+ rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);cam.position.set(0,1,0);body.position.y=0;
  const x=(keys.KeyD||0)-(keys.KeyA||0)+stick.x,z=(keys.KeyS||0)-(keys.KeyW||0)+stick.y,l=Math.max(1,Math.hypot(x,z))/5.2;
  me.p.x+=(x*Math.cos(yaw)+z*Math.sin(yaw))/l*dt;me.p.z+=(z*Math.cos(yaw)-x*Math.sin(yaw))/l*dt;
  const c=collide(me.p,.4,.25);
@@ -131,7 +131,9 @@ function moveFlat(dt){
  me.vy-=14*dt;me.p.y+=me.vy*dt;
  if(me.p.y<=c.top){me.p.y=c.top;me.vy=keys.Space?6:0}
 }
+let samples=[],held=false,fit=0;
 function moveVR(dt){
+ if(++fit==10)body.position.y=Math.min(0,1-cam.position.y);
  snapTurn();
  rig.updateMatrixWorld(true);
  const push=V(0,0,0);let n=0;
@@ -139,8 +141,13 @@ function moveVR(dt){
   if(h.anchor&&!inside(w,.11))h.anchor=null;
   if(!h.anchor&&inside(w,.06))h.anchor=w.clone();
   if(h.anchor){push.add(h.anchor).sub(w);n++}}
- if(n){push.divideScalar(n);me.p.add(push);vel.lerp(push.divideScalar(dt),.35).clampLength(0,8)}
- else{vel.y-=9.8*dt;me.p.addScaledVector(vel,dt)}
+ samples=samples.filter(q=>(q.t-=dt)>0);
+ if(n){push.divideScalar(n);me.p.add(push);samples.push({v:push.clone().divideScalar(dt),t:.15});vel.set(0,0,0)}
+ else{
+  // letting go: launch at the speed and direction of your hardest recent push
+  if(held&&samples.length){const top=samples.sort((p,q)=>q.v.length()-p.v.length()).slice(0,3);vel.set(0,0,0);top.forEach(q=>vel.add(q.v));vel.divideScalar(top.length).clampLength(0,12);samples=[]}
+  vel.y-=9.8*dt;me.p.addScaledVector(vel,dt)}
+ held=n>0;
  const head=cam.getWorldPosition(V(0,0,0)),b=head.clone();b.y=me.p.y;
  const before=b.clone(),c=collide(b,.25,.3);me.p.x+=b.x-before.x;me.p.z+=b.z-before.z;
  if(me.p.y<c.top){me.p.y=c.top;vel.y=Math.max(0,vel.y);if(!n){vel.x*=.85;vel.z*=.85}}
@@ -193,7 +200,7 @@ function monster(name,x,z,color,sx,sy,speed,range){
  g.position.set(x,0,z);scene.add(g);return{name,g,home:V(x,0,z),speed,range,stun:0}
 }
 const monsters=[monster('Stalker',14,-14,0xcfd3c4,.6,2,4.2,16),monster('Crawler',-20,-18,0x2a1638,1.3,.6,4.6,11),monster('Brute',20,18,0x5a2a20,1.8,1.7,2.8,13)];
-function begin(){start();hp=3;monsters.forEach(o=>{o.g.position.copy(o.home)});
+function begin(){start();fit=0;body.position.y=0;hp=3;monsters.forEach(o=>{o.g.position.copy(o.home)});
  $('use').style.display='ontouchstart'in window?'block':'none';say('Find loot, carry it to the sell machine')}
 function scav(dt,time){
  const head=cam.getWorldPosition(V(0,0,0)),look=cam.getWorldDirection(V(0,0,0));
@@ -206,7 +213,7 @@ function scav(dt,time){
   const seen=o.name=='Stalker'&&p.clone().setY(1).sub(head).normalize().dot(look)>.7;
   if(!seen&&to.length()>.3){p.addScaledVector(to.normalize(),o.speed*(hunt?1:.4)*dt);o.g.rotation.y=Math.atan2(to.x,to.z);p.y=collide(p.setY(0),.4,0).top}
   if(hurt<0&&Math.hypot(p.x-me.p.x,p.z-me.p.z)<1&&Math.abs(p.y-me.p.y)<2){hp--;hurt=2.5;say(o.name+' hit you');
-   if(!hp){items.forEach(i=>{if(i.held){i.held=null;i.m.position.y=.2}});screws=Math.floor(screws*.8);save();me.p.set(0,0,0);vel.set(0,0,0);me.vy=0;hands.forEach(h=>h.anchor=null);hp=3;say('Knocked out. You lost a fifth of your screws')}}
+   if(!hp){items.forEach(i=>{if(i.held){i.held=null;i.m.position.y=.2}});screws=Math.floor(screws*.8);save();me.p.set(0,0,0);vel.set(0,0,0);samples=[];me.vy=0;hands.forEach(h=>h.anchor=null);hp=3;say('Knocked out. You lost a fifth of your screws')}}
  }
 }
 $('play').onclick=begin;
