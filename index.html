@@ -115,9 +115,9 @@ else{const k=Math.min(1,(p-.3)/.7);y=-.75-Math.sin(k*Math.PI)*.08+Math.max(0,k-.
 if(!h.hit){h.hit=true;const ground=P.y<=floorAt(P.x,P.z)+.05,wall=[[.8,0],[-.8,0],[0,.8],[0,-.8]].some(([a,b])=>floorAt(P.x+a,P.z+b)>P.y+.2);
 if(ground||wall){const f=(P.last!=i?4.8:3.4)*P.spd;P.last=i;P.vx-=Math.sin(P.yaw)*f;P.vz-=Math.cos(P.yaw)*f;P.vy=wall?6.5:3}}}
 if(p>=1)h.p=-1}
-const hand=new T.Vector3(h.side*.55,y,z),sh=new T.Vector3(h.side*.5,-.8,0),d=hand.clone().sub(sh);
+const hand=new T.Vector3(h.side*.55,y,z),sh=new T.Vector3(h.side*.45,-1.2,-.1),d=hand.clone().sub(sh);
 h.h.position.copy(hand);h.a.position.copy(sh).addScaledVector(d,.5);h.a.scale.y=d.length();h.a.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())})}
-let aim=null,sel=0,turned=false,prevHead=null,uiT=0;
+let aim=null,sel=0,turned=false,prevHead=null,baseY=null,uiT=0;
 const ITEMSHOP=[['Stronger fizz',60,()=>P.dmg++],['Spring arms',50,()=>P.spd+=.15],['Thick aluminum',70,()=>{P.max+=40;P.hp=P.max}],['Refill health',15,()=>P.hp=P.max]];
 const rig=new T.Group();scene.add(rig);rig.add(cam);ren.xr.enabled=true;
 const red=new T.MeshStandardMaterial({color:0x6e1022,metalness:.6,roughness:.3});
@@ -136,16 +136,18 @@ function vr(dt,frame){const pose=frame.getViewerPose(ren.xr.getReferenceSpace())
 const H=pose.transform.position,up=new T.Vector3(0,1,0),rot=v=>v.applyAxisAngle(up,P.yaw);
 if(prevHead){const d=rot(new T.Vector3(H.x-prevHead.x,0,H.z-prevHead.z));if(floorAt(P.x+d.x,P.z)<=P.y+.2)P.x+=d.x;if(floorAt(P.x,P.z+d.z)<=P.y+.2)P.z+=d.z}
 prevHead={x:H.x,z:H.z};
+if(baseY===null&&H.y>.3)baseY=1.05-H.y;const by=baseY||0;
+const O=pose.transform.orientation,hy=new T.Euler().setFromQuaternion(new T.Quaternion(O.x,O.y,O.z,O.w),'YXZ').y;
 const push=new T.Vector3();let n=0,stick=0;
 for(const h of hands){const src=h.src,gp=src&&src.gamepad;h.m.visible=h.a.visible=!!src;if(!src){h.prev=null;continue}
-const right=src.handedness=='right',sh=new T.Vector3(H.x,H.y-.25,H.z),loc=h.grip.position.clone().sub(sh).multiplyScalar(1.6).add(sh);
-const off=rot(new T.Vector3(loc.x-H.x,0,loc.z-H.z)),wx=P.x+off.x,wz=P.z+off.z,wy=P.y+loc.y,fl=floorAt(wx,wz);
-const solid=fl>wy-.12;
+const right=src.handedness=='right',side=right?.28:-.28,loc=h.grip.position.clone(),
+sh=new T.Vector3(H.x+Math.cos(hy)*side,H.y-.6,H.z-Math.sin(hy)*side);
+const off=rot(new T.Vector3(loc.x-H.x,0,loc.z-H.z)),wx=P.x+off.x,wz=P.z+off.z,wy=P.y+by+loc.y;
+const solid=floorAt(wx,wz)>wy-.12;
 if(solid&&h.prev){push.add(rot(h.prev.clone().sub(loc)));n++}
-h.prev=loc.clone();
-const shown=loc.clone();if(fl<3)shown.y=Math.max(shown.y,fl+.1-P.y);h.m.position.copy(shown);
-const dir=shown.clone().sub(sh);h.a.position.copy(sh).addScaledVector(dir,.5);h.a.scale.y=dir.length();h.a.quaternion.setFromUnitVectors(up,dir.normalize());
-if(!right){watch.position.copy(shown);watch.position.y+=.22;watch.lookAt(rot(new T.Vector3(H.x,H.y,H.z)).add(rig.position))}
+h.prev=loc.clone();h.m.position.copy(loc);
+const dir=loc.clone().sub(sh);h.a.position.copy(sh).addScaledVector(dir,.5);h.a.scale.y=dir.length();h.a.quaternion.setFromUnitVectors(up,dir.normalize());
+if(!right){watch.position.copy(loc);watch.position.y+=.22;watch.lookAt(rot(new T.Vector3(H.x,H.y,H.z)).add(rig.position))}
 if(gp){const b=gp.buttons.map(x=>x.pressed),hit=i=>b[i]&&!h.old[i];
 if(b[0]){const q=new T.Quaternion();h.c.getWorldQuaternion(q);const f=new T.Vector3(0,0,-1).applyQuaternion(q);f.y=0;f.normalize();aim={x:f.x,z:f.z,y:wy};press('f');aim=null}
 const at=near();
@@ -156,13 +158,13 @@ if(Math.abs(stick)>.7){if(!turned)P.yaw-=Math.sign(stick)*Math.PI/6;turned=true}
 if(n){push.multiplyScalar(P.spd/(n*Math.max(dt,.001))).clampLength(0,9);P.vx=push.x;P.vy=push.y;P.vz=push.z}else P.vy-=9.8*dt;
 P.y+=P.vy*dt;if(P.y>5){P.y=5;P.vy=0}const g=floorAt(P.x,P.z);if(P.y<=g){P.y=g;if(P.vy<0)P.vy=0;if(!n){const k=Math.exp(-5*dt);P.vx*=k;P.vz*=k}}
 move(P,dt);
-const o=rot(new T.Vector3(H.x,0,H.z));rig.position.set(P.x-o.x,P.y,P.z-o.z);rig.rotation.y=P.yaw;
-me.position.set(P.x+Math.sin(P.yaw)*.25,P.y,P.z+Math.cos(P.yaw)*.25);me.rotation.y=P.yaw;me.scale.set(.6,Math.max(.3,(H.y-.45)/1.65),.6);
+const o=rot(new T.Vector3(H.x,0,H.z));rig.position.set(P.x-o.x,P.y+by,P.z-o.z);rig.rotation.y=P.yaw;
+const face=P.yaw+hy;me.position.set(P.x+Math.sin(face)*.15,P.y,P.z+Math.cos(face)*.15);me.rotation.y=face;me.scale.set(.55,Math.max(.2,(H.y+by-.45)/1.65),.55);
 watch.visible=true;if((uiT-=dt)<0){uiT=.2;drawUI()}}
 const vb=document.createElement('button');vb.textContent='Enter VR';vb.style.cssText='position:fixed;top:10px;right:10px';document.body.append(vb);
 vb.onclick=async()=>{if(!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))return say('No VR headset found. Open this in your headset browser, or on a PC with the headset connected.');
 const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
-ses.addEventListener('end',()=>{prevHead=null;rig.position.set(0,0,0);rig.rotation.y=0;me.scale.set(1,1,1);arms.forEach(a=>a.visible=true);watch.visible=false;hands.forEach(h=>{h.m.visible=h.a.visible=false;h.prev=null});sun.castShadow=true});
+ses.addEventListener('end',()=>{prevHead=null;baseY=null;rig.position.set(0,0,0);rig.rotation.y=0;me.scale.set(1,1,1);arms.forEach(a=>a.visible=true);watch.visible=false;hands.forEach(h=>{h.m.visible=h.a.visible=false;h.prev=null});sun.castShadow=true});
 sun.castShadow=false;arms.forEach(a=>a.visible=false);$('shop').style.display='none';await ren.xr.setSession(ses)};
 let last=performance.now(),tick=0;
 ren.setAnimationLoop((now,frame)=>{const dt=Math.min((now-last)/1000,.05);last=now;tick+=dt;
@@ -181,8 +183,8 @@ if(d<1.2&&P.y<1.4&&chase){P.hp-=22*dt;hud();if(P.hp<=0){P.bag={};P.hp=P.max;P.sa
 for(let i=loot.length-1;i>=0;i--){const l=loot[i];l.m.rotation.y+=dt*2;l.m.rotation.x=.5;if(l.m.position.distanceTo(new T.Vector3(P.x,P.y+.7,P.z))<1.3){P.bag[l.n]=(P.bag[l.n]||0)+1;scene.remove(l.m);loot.splice(i,1);say('Picked up: '+l.n);hud()}}
 if(loot.length<8&&cell(P.x,P.z).t=='lobby')stock();
 for(let i=bits.length-1;i>=0;i--){const b=bits[i];b.m.position.addScaledVector(b.v,dt);if((b.t-=dt)<0){scene.remove(b.m);bits.splice(i,1)}}
-const vrOn=ren.xr.isPresenting;me.visible=vrOn;fp.forEach(h=>h.h.visible=h.a.visible=!vrOn);
-if(!vrOn){fpHands(dt);cam.position.set(P.x,P.y+1.55,P.z);cam.rotation.set(pitch,P.yaw,0)}
+const vrOn=ren.xr.isPresenting;me.visible=true;fp.forEach(h=>h.h.visible=h.a.visible=!vrOn);
+if(!vrOn){fpHands(dt);me.scale.set(.55,.55,.55);me.position.set(P.x+Math.sin(P.yaw)*.15,P.y,P.z+Math.cos(P.yaw)*.15);me.rotation.y=P.yaw;cam.position.set(P.x,P.y+1.55,P.z);cam.rotation.set(pitch,P.yaw,0)}
 sun.position.set(P.x+6,14,P.z+5);sun.target.position.set(P.x,0,P.z);
 ren.render(scene,cam)});
 </script></body></html>
