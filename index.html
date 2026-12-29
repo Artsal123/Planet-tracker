@@ -1,231 +1,188 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Explorilla</title>
-<meta name="claude:search" content="A 3D jungle scavenging game where you play a gorilla, collect loot in ruins and a crystal cave, dodge monsters and sell finds for screws. Playable in a VR headset with arm-powered movement, or with keyboard or touch.">
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Soda Escape</title>
 <style>
-:root{box-sizing:border-box;color-scheme:dark;--ink:#eef3e4;--moss:#14231a;--leaf:#b7d66b;--clay:#c4532f;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-*{box-sizing:inherit}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--moss);color:var(--ink);font-family:Georgia,serif;touch-action:none;user-select:none}
-canvas{display:block}
-#hud{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;text-shadow:0 1px 4px #000;pointer-events:none;font-size:18px}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:8vh 7vw;background:linear-gradient(transparent 20%,rgba(8,18,10,.92))}
-h1{font-size:clamp(40px,9vw,92px);margin:0;font-weight:400;line-height:1}
-p{max-width:34em;line-height:1.5}
-button{font:inherit;font-size:18px;padding:12px 22px;border:0;border-radius:4px;background:var(--leaf);color:var(--moss);cursor:pointer;margin:0 8px 8px 0}
-#jump{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#140c0e;font:15px system-ui,sans-serif;color:#fff;touch-action:none;user-select:none}
+canvas{display:block}.p{position:fixed;background:#2a1216e6;border:2px solid #b9bfc4;border-radius:6px;padding:8px 12px}
+#hud{left:10px;top:10px}#hp{width:180px;height:10px;background:#000;margin:4px 0}#hp i{display:block;height:100%;background:#e0334c}
+#msg{left:50%;top:12%;transform:translateX(-50%);text-align:center;display:none}
+#shop{left:50%;top:50%;transform:translate(-50%,-50%);display:none;min-width:250px}
+button{font:inherit;font-weight:700;background:#8e1b2e;color:#fff;border:2px solid #d8dde1;border-radius:6px;padding:10px 14px;margin:3px;cursor:pointer}
+#shop button{display:block;width:100%}#pad{position:fixed;bottom:12px;left:0;right:0;display:flex;justify-content:center;flex-wrap:wrap}
 </style></head><body>
-<div id="hud"></div>
-<div id="menu"><h1>Explorilla</h1>
-<p>Scavenge the jungle, ruins and crystal cave, sell loot for screws, and avoid what lives there.</p>
-<p>Grab: E, the Grab button, or VR grip.<br>Keyboard: WASD to run, drag to look, Space to jump, hold Space against a trunk to climb.<br>Touch: left side moves, right side looks.<br>VR: push off the ground and trees with your hands.</p>
-<div id="btns"><button id="play">Play</button></div></div>
-<button id="jump">Jump</button>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<div class="p" id="hud"></div><div class="p" id="msg"></div><div class="p" id="shop"></div>
+<div id="pad"><button data-k="q">Left arm (Q)</button><button data-k="f">Fizz spray (F)</button><button data-k="r">Use (R)</button><button data-k="e">Right arm (E)</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const T=THREE,$=id=>document.getElementById(id),V=(x,y,z)=>new T.Vector3(x,y,z),R=Math.random;
-const ren=new T.WebGLRenderer({antialias:true});
-ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
-ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
-ren.outputEncoding=T.sRGBEncoding;ren.toneMapping=T.ACESFilmicToneMapping;ren.xr.enabled=true;
+const T=THREE,R=Math.random,$=id=>document.getElementById(id);
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.outputEncoding=T.sRGBEncoding;
 document.body.prepend(ren.domElement);
-const scene=new T.Scene();scene.background=new T.Color(0x9fb8a4);scene.fog=new T.FogExp2(0x9fb8a4,.028);
-const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200),rig=new T.Group(),body=new T.Group();rig.add(body);body.add(cam);scene.add(rig);
-scene.add(new T.HemisphereLight(0xdcefe6,0x3a2c18,.8));
-const sun=new T.DirectionalLight(0xffe2b0,2);sun.position.set(18,35,10);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-32,right:32,top:32,bottom:-32});sun.shadow.bias=-.0005;scene.add(sun);
-
-function tex(base,marks,n,w,h,rep){
- const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
- g.fillStyle=base;g.fillRect(0,0,512,512);
- for(let i=0;i<n;i++){g.fillStyle=marks[i%marks.length];g.globalAlpha=.3+R()*.6;g.fillRect(R()*512,R()*512,1+R()*w,1+R()*h)}
- const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);t.encoding=T.sRGBEncoding;return t;
-}
-const bark=tex('#4a3624',['#2a1d12','#6d5138','#566036'],2600,6,60,2),
- soil=tex('#3b3a20',['#5c6b2a','#2a2113','#7a5a2c','#88963f'],14000,7,7,14),
- stone=tex('#6a6d64',['#4b4e47','#8a8d82','#4f6130'],5000,10,8,2);
-const std=(map,o)=>new T.MeshStandardMaterial(Object.assign({map,roughness:.95,bumpMap:map,bumpScale:.06},o));
-function mesh(g,m,x,y,z,p=scene){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
-mesh(new T.CircleGeometry(40,64),std(soil),0,0,0).rotation.x=-Math.PI/2;
-
-// every solid is an upright cylinder: {x,z,r,h}
-const solids=[];
-function solid(x,z,r,h,mat){solids.push({x,z,r,h});mesh(new T.CylinderGeometry(r*.92,r,h,20),mat,x,h/2,z)}
-const barkM=std(bark),stoneM=std(stone,{bumpScale:.12});
-for(let i=0;i<26;i++){const a=i*2.4,d=5+i*.95;solid(Math.cos(a)*d,Math.sin(a)*d,.5+R()*.6,9+R()*8,barkM)}
-[[3,2,1.3,.7],[4.6,3.4,1,1.5],[-4,3,1.6,1],[-6,1.4,1,2.1],[0,-7,2,1.2],[1.8,-9,1.2,2.4],[9,-3,1.5,1.4],[-10,-8,1.8,1.8]].forEach(s=>solid(...s,stoneM));
-
-// leaves and grass, instanced
-function scatter(geo,color,n,place){
- const m=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.8}),n),d=new T.Object3D(),c=new T.Color();
- for(let i=0;i<n;i++){place(d,i);d.updateMatrix();m.setMatrixAt(i,d.matrix);m.setColorAt(i,c.setScalar(.55+R()*.7))}
- m.receiveShadow=true;scene.add(m);return m;
-}
-const leaf=new T.CircleGeometry(.3,6);leaf.scale(1,.5,1);
-scatter(leaf,0x4f7d2c,9000,(d,i)=>{const s=solids[i%26],a=R()*7,q=R()*3.2;d.position.set(s.x+Math.cos(a)*q,s.h+(R()-.5)*2.4,s.z+Math.sin(a)*q);d.rotation.set(R()*3,R()*3,R()*3);d.scale.setScalar(.7+R())});
-const blade=new T.ConeGeometry(.025,.35,3);blade.translate(0,.17,0);
-scatter(blade,0x6c8f33,7000,d=>{const a=R()*7,q=Math.sqrt(R())*38;d.position.set(Math.cos(a)*q,0,Math.sin(a)*q);d.rotation.set((R()-.5)*.6,R()*3,(R()-.5)*.6);d.scale.setScalar(.5+R())});
-
-const skin=new T.MeshStandardMaterial({color:0x2b2422,roughness:.6}),eye=new T.MeshStandardMaterial({color:0x120a05,roughness:.1});
-const hairG=new T.ConeGeometry(.008,.09,3);hairG.translate(0,.045,0);
-function furry(geo,mat,x,y,z,p){
- const o=mesh(geo,mat,x,y,z,p),pos=geo.attributes.position,nor=geo.attributes.normal;
- const h=new T.InstancedMesh(hairG,mat,700),d=new T.Object3D(),up=V(0,1,0),n=V(0,0,0);
- for(let i=0;i<700;i++){const k=R()*pos.count|0;d.position.fromBufferAttribute(pos,k);n.fromBufferAttribute(nor,k);n.y-=.8;d.quaternion.setFromUnitVectors(up,n.normalize());d.scale.setScalar(.6+R());d.updateMatrix();h.setMatrixAt(i,d.matrix)}
- o.add(h);return o;
-}
-const me={name:'You',p:rig.position,vy:0},vel=V(0,0,0);
-
-function collide(p,rad,eh){
- let top=0,wall=false;
- for(const s of solids){const dx=p.x-s.x,dz=p.z-s.z,d=Math.hypot(dx,dz),m=s.r+rad;
-  if(d>=m)continue;
-  if(p.y>=s.h-eh)top=Math.max(top,s.h);else{p.x=s.x+dx/(d||1)*m;p.z=s.z+dz/(d||1)*m;wall=true}}
- const q=Math.hypot(p.x,p.z);if(q>38){p.x*=38/q;p.z*=38/q}
- return{top,wall};
-}
-const inside=(v,m)=>v.y<m||solids.some(s=>v.y<s.h+m&&Math.hypot(v.x-s.x,v.z-s.z)<s.r+m);
-
-// VR hands
-const hands=[0,1].map(i=>{const c=ren.xr.getControllerGrip(i);body.add(c);
- const ray=ren.xr.getController(i);body.add(ray);ray.addEventListener('selectstart',()=>{if(!on)begin()});
- furry(new T.SphereGeometry(.07,12,10),new T.MeshStandardMaterial({color:0x211c19}),0,0,0,c);
- return{c,anchor:null}});
-const board=document.createElement('canvas');board.width=512;board.height=64;
-const boardT=new T.CanvasTexture(board),sign=new T.Sprite(new T.SpriteMaterial({map:boardT,depthTest:false}));
-sign.scale.set(1,.125,1);sign.position.set(0,.35,-1.3);sign.visible=false;cam.add(sign);
-
-let on=false,yaw=0,pitch=0;
-const keys={},stick={x:0,y:0},touches={};
-let turned=false;
-function snapTurn(){
- let x=0;for(const s of ren.xr.getSession().inputSources)if(s.handedness=='right'&&s.gamepad)x=s.gamepad.axes[2]||0;
- if(Math.abs(x)<.3)turned=false;
- if(turned||Math.abs(x)<.7)return;
- turned=true;
- const a=-Math.sign(x)*Math.PI/6,up=V(0,1,0),head=cam.getWorldPosition(V(0,0,0));
- const off=me.p.clone().sub(head);off.y=0;off.applyAxisAngle(up,a);
- me.p.x=head.x+off.x;me.p.z=head.z+off.z;rig.rotation.y+=a;vel.applyAxisAngle(up,a);
- hands.forEach(h=>h.anchor=null);
-}
-function start(){rig.rotation.y=yaw;vel.set(0,0,0);on=true;$('menu').style.display='none';if('ontouchstart'in window)$('jump').style.display='block'}
-$('play').onclick=start;
-if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)return;const b=document.createElement('button');b.textContent='Enter VR';$('btns').append(b);
- b.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});ren.xr.setFoveation(1);sun.shadow.mapSize.set(1024,1024);await ren.xr.setSession(s);sign.visible=true;begin()}catch(e){b.textContent='VR is blocked in this view'}}}).catch(()=>{});
-addEventListener('keydown',e=>{keys[e.code]=1;if(e.code=='Space')e.preventDefault()});
-addEventListener('keyup',e=>keys[e.code]=0);
-const el=ren.domElement;
-el.onpointerdown=e=>{touches[e.pointerId]={x:e.clientX,y:e.clientY,move:e.pointerType=='touch'&&e.clientX<innerWidth/2};el.setPointerCapture(e.pointerId)};
-el.onpointermove=e=>{const t=touches[e.pointerId];if(!t)return;
- if(t.move){stick.x=Math.max(-1,Math.min(1,(e.clientX-t.x)/50));stick.y=Math.max(-1,Math.min(1,(e.clientY-t.y)/50))}
- else{yaw-=(e.clientX-t.x)*.005;pitch=Math.max(-1.4,Math.min(1.4,pitch-(e.clientY-t.y)*.005));t.x=e.clientX;t.y=e.clientY}};
-el.onpointerup=el.onpointercancel=e=>{if(touches[e.pointerId]?.move)stick.x=stick.y=0;delete touches[e.pointerId]};
-$('jump').onpointerdown=()=>keys.Space=1;$('jump').onpointerup=$('jump').onpointercancel=()=>keys.Space=0;
-
-function moveFlat(dt){
- rig.rotation.y=yaw;cam.rotation.set(pitch,0,0);cam.position.set(0,1,0);body.position.y=0;
- const x=(keys.KeyD||0)-(keys.KeyA||0)+stick.x,z=(keys.KeyS||0)-(keys.KeyW||0)+stick.y,l=Math.max(1,Math.hypot(x,z))/5.2;
- me.p.x+=(x*Math.cos(yaw)+z*Math.sin(yaw))/l*dt;me.p.z+=(z*Math.cos(yaw)-x*Math.sin(yaw))/l*dt;
- const c=collide(me.p,.4,.25);
- if(c.wall&&keys.Space)me.vy=3.5;
- me.vy-=14*dt;me.p.y+=me.vy*dt;
- if(me.p.y<=c.top){me.p.y=c.top;me.vy=keys.Space?6:0}
-}
-let samples=[],held=false,fit=0;
-function moveVR(dt){
- if(++fit==10)body.position.y=Math.min(0,1-cam.position.y);
- snapTurn();
- rig.updateMatrixWorld(true);
- const push=V(0,0,0);let n=0;
- for(const h of hands){const w=h.c.getWorldPosition(V(0,0,0));
-  if(h.anchor&&!inside(w,.11))h.anchor=null;
-  if(!h.anchor&&inside(w,.06))h.anchor=w.clone();
-  if(h.anchor){push.add(h.anchor).sub(w);n++}}
- samples=samples.filter(q=>(q.t-=dt)>0);
- if(n){push.divideScalar(n);me.p.add(push);samples.push({v:push.clone().divideScalar(dt),t:.15});vel.set(0,0,0)}
- else{
-  // letting go: launch at the speed and direction of your hardest recent push
-  if(held&&samples.length){const top=samples.sort((p,q)=>q.v.length()-p.v.length()).slice(0,3);vel.set(0,0,0);top.forEach(q=>vel.add(q.v));vel.divideScalar(top.length).clampLength(0,12);samples=[]}
-  vel.y-=9.8*dt;me.p.addScaledVector(vel,dt)}
- held=n>0;
- const head=cam.getWorldPosition(V(0,0,0)),b=head.clone();b.y=me.p.y;
- const before=b.clone(),c=collide(b,.25,.3);me.p.x+=b.x-before.x;me.p.z+=b.z-before.z;
- if(me.p.y<c.top){me.p.y=c.top;vel.y=Math.max(0,vel.y);if(!n){vel.x*=.85;vel.z*=.85}}
-}
-// ---- scavenge mode ----
-let screws=0,hp=3,hurt=0,note='',noteT=0,last='';
-try{screws=+localStorage.getItem('screws')||0}catch(e){}
-const save=()=>{try{localStorage.setItem('screws',screws)}catch(e){}};
-const say=t=>{note=t;noteT=3};
-const flat=(color,glow=0)=>new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:glow,roughness:.5,metalness:.3});
-const box=(w,h,d,c,x,y,z,p,g)=>mesh(new T.BoxGeometry(w,h,d),flat(c,g),x,y,z,p);
-// areas: ruins (north-east) and crystal cave (south-west)
-for(let i=0;i<8;i++){const a=i*.785;solid(20+Math.cos(a)*6,18+Math.sin(a)*6,.6,i%2?2.2:4,stoneM);if(i!=1)solid(-20+Math.cos(a)*7,-18+Math.sin(a)*7,1.6,3+i%3,stoneM)}
-for(let i=0;i<14;i++){const c=mesh(new T.ConeGeometry(.25,1+R(),5),flat(0x55d8ff,1),-20+(R()-.5)*9,.5,-18+(R()-.5)*9)}
-const lamp=new T.PointLight(0x55d8ff,2,16);lamp.position.set(-20,3,-18);scene.add(lamp);
-// sell machine at camp
-const sell=V(-2.5,0,-3);
-box(1,1.8,.7,0xc4532f,sell.x,.9,sell.z);box(.7,.45,.05,0xb7d66b,sell.x,1.35,sell.z+.36,scene,.8);box(.6,.2,.3,0x222222,sell.x,.7,sell.z+.4);
-function label(t,pos,y){const c=document.createElement('canvas');c.width=512;c.height=64;const g=c.getContext('2d');g.font='36px Georgia';g.textAlign='center';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=6;g.strokeText(t,256,44);g.fillText(t,256,44);const sp=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));sp.scale.set(2.6,.33,1);sp.position.set(pos.x,y,pos.z);scene.add(sp)}
-label('Sell here. Empty hand: stun stick, 40',sell,2.25);// items
-const kinds={gear:[5,0x9aa0a6,new T.TorusGeometry(.13,.05,8,12)],radio:[12,0x3f6f68,new T.BoxGeometry(.32,.2,.12)],idol:[30,0xe0b030,new T.OctahedronGeometry(.18)],crystal:[22,0x55d8ff,new T.ConeGeometry(.1,.35,6)],stick:[0,0xffe14a,new T.CylinderGeometry(.03,.03,.8,8)]};
-const items=[],spots={gear:[0,0,30],radio:[0,0,30],idol:[20,18,4],crystal:[-20,-18,5]};
-function spawn(it){const[x,z,r]=spots[it.k],v=V(x+(R()-.5)*2*r,.2,z+(R()-.5)*2*r);if(inside(v,.2)||v.distanceTo(sell)<6)return spawn(it);it.m.position.copy(v);it.m.visible=true}
-function add(k){const m=mesh(kinds[k][2],flat(kinds[k][1],k=='gear'||k=='radio'?.25:.6),0,.2,0);const it={k,m,held:null};items.push(it);return it}
-for(const[k,n]of[['gear',9],['radio',7],['idol',4],['crystal',6]])for(let i=0;i<n;i++)spawn(add(k));
-// holders: two VR hands, or one in front of the camera
-const front=new T.Object3D();front.position.set(.25,-.2,-.6);cam.add(front);
-const handPos=h=>h.getWorldPosition(V(0,0,0));
-function grab(h){
- if(!on)return;const w=handPos(h),vr=ren.xr.isPresenting,near=(t,d)=>Math.hypot(w.x-t.x,w.z-t.z)<d;
- let best=null,bd=vr?.6:2.2;for(const it of items)if(it.m.visible&&!it.held){const d=it.m.position.distanceTo(w);if(d<bd){bd=d;best=it}}
- if(best){best.held=h;return}
- if(near(sell,vr?1.2:2.2)){if(screws<40)return say('Stun stick costs 40 screws');screws-=40;save();add('stick').held=h;say('Stun stick bought')}
-}
-function release(h){
- const it=items.find(i=>i.held===h);if(!it)return;it.held=null;const p=it.m.position;
- if(it.k!='stick'&&Math.hypot(p.x-sell.x,p.z-sell.z)<2){screws+=kinds[it.k][0];save();say('Sold '+it.k+' for '+kinds[it.k][0]+' screws');it.m.visible=false;setTimeout(()=>spawn(it),20000)}
- else{const v=p.clone();v.y=0;const c=collide(v,.1,9);p.y=c.top+.2}
-}
-for(const h of hands){h.ray=h.ray||null}
-[0,1].forEach(i=>{const g=ren.xr.getControllerGrip(i),r=ren.xr.getController(i);r.addEventListener('squeezestart',()=>grab(g));r.addEventListener('squeezeend',()=>release(g))});
-const useKey=()=>items.some(i=>i.held===front)?release(front):grab(front);
-addEventListener('keydown',e=>{if(e.code=='KeyE'&&!e.repeat)useKey()});
-$('jump').insertAdjacentHTML('afterend','<button id="use" style="position:fixed;right:110px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:none">Grab</button>');
-$('use').onclick=useKey;
-// monsters: stalker only moves unseen, crawler is fast, brute is big and slow
-function monster(name,x,z,color,sx,sy,speed,range){
- const g=new T.Group(),skinM=flat(color);mesh(new T.SphereGeometry(.45,14,10),skinM,0,.9,0,g).scale.set(sx,sy,sx);
- for(const s of[-1,1]){mesh(new T.SphereGeometry(.07,8,8),flat(0xff2010,2),s*.15,.9+sy*.2,.43*sx,g);box(.12,1,.12,color,s*.5*sx,.55,0,g).rotation.z=s*.35}
- g.position.set(x,0,z);scene.add(g);return{name,g,home:V(x,0,z),speed,range,stun:0}
-}
-const monsters=[monster('Stalker',14,-14,0xcfd3c4,.6,2,4.2,16),monster('Crawler',-20,-18,0x2a1638,1.3,.6,4.6,11),monster('Brute',20,18,0x5a2a20,1.8,1.7,2.8,13)];
-function begin(){start();fit=0;body.position.y=0;hp=3;monsters.forEach(o=>{o.g.position.copy(o.home)});
- $('use').style.display='ontouchstart'in window?'block':'none';say('Find loot, carry it to the sell machine')}
-function scav(dt,time){
- const head=cam.getWorldPosition(V(0,0,0)),look=cam.getWorldDirection(V(0,0,0));
- for(const it of items)if(it.held){it.held.getWorldPosition(it.m.position);it.held.getWorldQuaternion(it.m.quaternion)}
- hurt-=dt;
- for(const o of monsters){const p=o.g.position;o.stun-=dt;
-  if(items.some(i=>i.k=='stick'&&i.held&&Math.hypot(i.m.position.x-p.x,i.m.position.z-p.z)<1.4)){if(o.stun<0)say(o.name+' stunned');o.stun=6}
-  if(o.stun>0)continue;
-  const safe=Math.hypot(me.p.x,me.p.z)<8,hunt=!safe&&p.distanceTo(me.p)<o.range,to=(hunt?me.p:o.home).clone().sub(p);to.y=0;
-  const seen=o.name=='Stalker'&&p.clone().setY(1).sub(head).normalize().dot(look)>.7;
-  if(!seen&&to.length()>.3){p.addScaledVector(to.normalize(),o.speed*(hunt?1:.4)*dt);o.g.rotation.y=Math.atan2(to.x,to.z);p.y=collide(p.setY(0),.4,0).top}
-  if(hurt<0&&Math.hypot(p.x-me.p.x,p.z-me.p.z)<1&&Math.abs(p.y-me.p.y)<2){hp--;hurt=2.5;say(o.name+' hit you');
-   if(!hp){items.forEach(i=>{if(i.held){i.held=null;i.m.position.y=.2}});screws=Math.floor(screws*.8);save();me.p.set(0,0,0);vel.set(0,0,0);samples=[];me.vy=0;hands.forEach(h=>h.anchor=null);hp=3;say('Knocked out. You lost a fifth of your screws')}}
- }
-}
-$('play').onclick=begin;
-const clock=new T.Clock();
-ren.setAnimationLoop(()=>{
- const dt=Math.min(clock.getDelta(),.033),time=clock.elapsedTime;
- if(on){
-  ren.xr.isPresenting?moveVR(dt):moveFlat(dt);
-  noteT-=dt;scav(dt,time);const text=noteT>0?note:'Screws '+screws+'   Health '+hp;
-  if(text!=last){last=text;$('hud').textContent=text;const g=board.getContext('2d');g.clearRect(0,0,512,64);g.fillStyle='#fff';g.font='28px Georgia';g.textAlign='center';g.fillText(text,256,42);boardT.needsUpdate=true}
- }else{rig.rotation.y=time*.05;cam.position.set(0,2.6,0);cam.rotation.x=-.1}
- ren.render(scene,cam);
-});
-addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+const scene=new T.Scene();scene.background=new T.Color(0x0b0809);scene.fog=new T.Fog(0x0b0809,14,48);
+const cam=new T.PerspectiveCamera(70,innerWidth/innerHeight,.1,100);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)};
+function tex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
+function grime(g,w,h,base){g.fillStyle=base;g.fillRect(0,0,w,h);for(let i=0;i<5000;i++){const v=R()<.5?0:255;g.fillStyle=`rgba(${v},${v},${v},${R()*.09})`;const s=R()*4+1;g.fillRect(R()*w,R()*h,s,s)}
+for(let i=0;i<12;i++){g.fillStyle=`rgba(30,15,5,${R()*.12})`;g.beginPath();g.arc(R()*w,R()*h,R()*30,0,7);g.fill()}}
+const concrete=c=>tex(256,256,(g,w,h)=>{grime(g,w,h,c);g.strokeStyle='#0007';g.lineWidth=3;g.strokeRect(0,0,w,h)});
+const brick=c=>tex(256,256,(g,w,h)=>{grime(g,w,h,c);g.fillStyle='#1b1512';for(let y=0;y<8;y++){g.fillRect(0,y*32,w,3);for(let x=0;x<4;x++)g.fillRect(x*64+(y%2)*32,y*32,3,32)}},1,2);
+const panel=c=>tex(256,256,(g,w,h)=>{grime(g,w,h,c);g.strokeStyle='#0008';g.lineWidth=4;g.strokeRect(6,6,244,244);g.fillStyle='#ddd8';for(const x of[18,238])for(const y of[18,238]){g.beginPath();g.arc(x,y,5,0,7);g.fill()}},1,2);
+const std=(map,r=.85,m=.05,o={})=>new T.MeshStandardMaterial(Object.assign({map,bumpMap:map,bumpScale:.03,roughness:r,metalness:m},o));
+const TH={lobby:{f:std(concrete('#6e5a55'),.5),w:std(brick('#7b3b30'))},tun:{f:std(concrete('#444'),.7),w:std(brick('#4c4a47'))},
+fac:{f:std(concrete('#666a68')),w:std(panel('#7c6a45'),.55,.6)},ice:{f:std(concrete('#a9c4d4'),.2,.2),w:std(panel('#8fb3c9'),.3,.3)},lab:{f:std(concrete('#c9cbc4'),.35),w:std(panel('#5f7a66'),.4,.4)}};
+// world grid: every area is physically joined, so there is no teleporting
+const grid=new Map(),key=(i,j)=>i+','+j;
+function carve(x1,x2,z1,z2,t){for(let x=x1;x<x2;x+=2)for(let z=z1;z<z2;z+=2)grid.set(key(x/2,z/2),{t,h:0})}
+carve(-12,12,-12,12,'lobby');carve(-2,2,-28,-12,'tun');carve(12,28,-2,2,'tun');carve(-28,-12,-2,2,'tun');
+carve(-20,20,-64,-28,'fac');carve(28,64,-18,18,'ice');carve(-64,-28,-18,18,'lab');
+const box=(w,h,d,m,x,y,z)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;scene.add(o);return o};
+const crate=std(tex(128,128,(g,w,h)=>{grime(g,w,h,'#8a6234');g.strokeStyle='#4b3016';g.lineWidth=12;g.strokeRect(6,6,116,116);g.beginPath();g.moveTo(10,10);g.lineTo(118,118);g.stroke()}));
+for(const [cx,cz] of[[0,-46],[46,0],[-46,0]])for(let n=0;n<22;n++){const i=Math.floor((cx+(R()-.5)*30)/2),j=Math.floor((cz+(R()-.5)*30)/2),c=grid.get(key(i,j));
+if(c&&!c.h&&c.t!='tun'){c.h=1.5;box(2,1.5,2,crate,i*2+1,.75,j*2+1)}}
+const walls=new Set(),batch=new Map();
+const put=(g,m,x,y,z)=>{let b=batch.get(m);if(!b)batch.set(m,b={g,p:[]});b.p.push([x,y,z])};
+const floorGeo=new T.BoxGeometry(2,.2,2),wallGeo=new T.BoxGeometry(2,4.5,2);
+for(const [k,c] of grid){const [i,j]=k.split(',').map(Number);put(floorGeo,TH[c.t].f,i*2+1,-.1,j*2+1);
+for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const w=key(i+a,j+b);if(!grid.has(w)&&!walls.has(w)){walls.add(w);put(wallGeo,TH[c.t].w,(i+a)*2+1,2.25,(j+b)*2+1)}}}
+for(const [m,b] of batch){const o=new T.InstancedMesh(b.g,m,b.p.length),mx=new T.Matrix4();b.p.forEach((p,n)=>o.setMatrixAt(n,mx.makeTranslation(...p)));o.receiveShadow=true;o.frustumCulled=false;scene.add(o)}
+const steel=new T.MeshStandardMaterial({color:0x99a0a6,metalness:.9,roughness:.3});
+function sign(text,x,y,z,ry=0){const m=new T.Mesh(new T.PlaneGeometry(4,1),new T.MeshBasicMaterial({map:tex(512,128,(g,w,h)=>{g.fillStyle='#e9e2cf';g.fillRect(0,0,w,h);g.fillStyle='#5a0f1d';g.font='bold 62px sans-serif';g.textAlign='center';g.fillText(text,256,86)})}));m.position.set(x,y,z);m.rotation.y=ry;scene.add(m)}
+function arch(x,z,ry){const a=new T.Mesh(new T.TorusGeometry(2,.3,10,24,Math.PI),steel);a.position.set(x,2,z);a.rotation.y=ry;scene.add(a);for(const s of[-1.9,1.9])box(.4,2,.4,steel,x+Math.cos(ry)*s,1,z-Math.sin(ry)*s)}
+for(let d=12;d<=28;d+=4){arch(0,-d,0);arch(d,0,Math.PI/2);arch(-d,0,Math.PI/2)}
+sign('Bottling factory',0,4.6,-11.9);sign('Deep freezer',11.9,4.6,0,-Math.PI/2);sign('Flavor lab',-11.9,4.6,0,Math.PI/2);
+box(4,1.2,1.4,crate,-7,.6,8);box(4,1.2,1.4,crate,7,.6,8);sign('Shop: buy',-7,2.6,8,Math.PI);sign('Sell loot',7,2.6,8,Math.PI);
+for(const m of scene.children)if(m.isMesh&&m.material.side==0&&m.geometry.type=='PlaneGeometry')m.material.side=2;
+scene.add(new T.HemisphereLight(0xcfd8ff,0x35201a,.65));
+const sun=new T.DirectionalLight(0xfff0d8,1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18});sun.shadow.bias=-.001;scene.add(sun,sun.target);
+for(const [x,z,c] of[[0,0,0xffc27a],[0,-46,0xffa040],[46,0,0x6ac8ff],[-46,0,0x70ff9a]]){const l=new T.PointLight(c,1.2,32);l.position.set(x,5,z);scene.add(l)}
+const pm=new T.PMREMGenerator(ren);scene.environment=pm.fromEquirectangular(tex(512,256,(g,w,h)=>{const G=g.createLinearGradient(0,0,0,h);G.addColorStop(0,'#aab');G.addColorStop(.5,'#554440');G.addColorStop(1,'#111');g.fillStyle=G;g.fillRect(0,0,w,h);g.fillStyle='#fff';for(let x=30;x<w;x+=128)g.fillRect(x,50,40,25)})).texture;
+function can(color,name,angry){const g=new T.Group();
+const label=tex(512,256,(c,w,h)=>{c.fillStyle=color;c.fillRect(0,0,w,h);c.fillStyle='#ffffffdd';c.fillRect(0,185,w,8);c.textAlign='center';c.font='italic bold 44px Georgia';for(const x of[0,256,512])c.fillText(name,x,160);
+for(let i=0;i<500;i++){c.fillStyle='#fff6';c.beginPath();c.arc(R()*w,R()*h,R()*2.2,0,7);c.fill()}
+for(const x of[228,284]){c.fillStyle='#fff';c.beginPath();c.arc(x,75,22,0,7);c.fill();c.fillStyle='#000';c.beginPath();c.arc(x,79,10,0,7);c.fill()}
+if(angry){c.strokeStyle='#000';c.lineWidth=10;c.beginPath();c.moveTo(200,35);c.lineTo(248,58);c.moveTo(312,35);c.lineTo(264,58);c.stroke()}});
+const body=new T.Mesh(new T.CylinderGeometry(.5,.5,1.4,32,1,true),new T.MeshStandardMaterial({map:label,metalness:.6,roughness:.28}));
+body.position.y=.8;g.add(body);
+const end=(y,r1,r2)=>{const m=new T.Mesh(new T.CylinderGeometry(r1,r2,.12,32),steel);m.position.y=y;g.add(m)};end(1.56,.42,.5);end(.04,.5,.42);
+const tab=new T.Mesh(new T.TorusGeometry(.11,.035,8,16),steel);tab.rotation.x=Math.PI/2;tab.position.set(0,1.64,.1);g.add(tab);
+g.traverse(o=>o.castShadow=true);scene.add(g);return g}
+const me=can('#6e1022','Doc Fizz');
+const arms=[-1,1].map(s=>{const a=new T.Group(),u=new T.Mesh(new T.CylinderGeometry(.07,.07,.9,8),steel),h=new T.Mesh(new T.SphereGeometry(.19,16,12),steel);
+u.rotation.x=Math.PI/2;u.position.z=-.4;h.position.z=-.9;a.add(u,h);a.position.set(s*.6,.8,0);me.add(a);a.t=0;return a});
+const P={x:0,y:0,z:3,vx:0,vy:0,vz:0,hp:100,max:100,coin:0,bag:{},dmg:1,spd:1,cd:[0,0],spray:0,last:-1,yaw:0,safe:0};
+const cell=(x,z)=>grid.get(key(Math.floor(x/2),Math.floor(z/2)));
+const floorAt=(x,z)=>{let m=0;for(const a of[-.45,.45])for(const b of[-.45,.45]){const c=cell(x+a,z+b);m=Math.max(m,c?c.h:9)}return m};
+function move(o,dt){let hit=false;const nx=o.x+o.vx*dt,nz=o.z+o.vz*dt;
+if(floorAt(nx,o.z)<=o.y+.2)o.x=nx;else{o.vx=0;hit=true}if(floorAt(o.x,nz)<=o.y+.2)o.z=nz;else{o.vz=0;hit=true}return hit}
+const KINDS=[['#c4141c','Cola Crusher',3,3.6],['#1f8a3b','Lemon Lurker',2,4.6],['#ee7b12','Orange Ogre',5,3]];
+const foes=[];for(const [cx,cz] of[[0,-48],[48,0],[-48,0]])for(let n=0;n<5;n++){const k=KINDS[n%3];let x,z;do{x=cx+(R()-.5)*30;z=cz+(R()-.5)*30}while(floorAt(x,z)>0);
+foes.push({x,z,y:0,vx:0,vz:0,sx:x,sz:z,hp:k[2],full:k[2],s:k[3],m:can(k[0],k[1],true),dead:0})}
+const ITEMS={'Bottle cap':[5,new T.CylinderGeometry(.25,.28,.1,18),0xd4af37],'Gear':[12,new T.TorusGeometry(.22,.09,6,9),0x9aa4ad],'Ice gem':[25,new T.OctahedronGeometry(.3),0x8fe8ff],'Fizz core':[30,new T.IcosahedronGeometry(.28),0xff5fa0]};
+const loot=[];function drop(n,x,z){const [,geo,col]=ITEMS[n],m=new T.Mesh(geo,new T.MeshStandardMaterial({color:col,metalness:.85,roughness:.2,emissive:col,emissiveIntensity:.2}));m.position.set(x,floorAt(x,z)+.6,z);m.castShadow=true;scene.add(m);loot.push({n,m})}
+function stock(){for(const [cx,cz,n] of[[0,-46,'Gear'],[46,0,'Ice gem'],[-46,0,'Fizz core']])for(let i=0;i<9;i++){let x,z;do{x=cx+(R()-.5)*32;z=cz+(R()-.5)*32}while(!cell(x,z));drop(i<5?'Bottle cap':n,x,z)}}
+stock();
+const bits=[];const bg=new T.SphereGeometry(.07,6,6),bm=new T.MeshBasicMaterial({color:0xffd9b0});
+let msgT=0;const say=t=>{$('msg').innerHTML=t;$('msg').style.display='block';msgT=4};
+function hud(){const b=Object.entries(P.bag).map(([n,c])=>n+' x'+c).join('<br>')||'Bag is empty';$('hud').innerHTML=`Health ${Math.ceil(P.hp)}/${P.max}<div id="hp"><i style="width:${P.hp/P.max*100}%"></i></div>Coins: ${P.coin}<br>${b}`}
+function shop(sell){const s=$('shop');s.style.display='block';s.innerHTML='';const add=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;s.append(b)};
+if(sell)add('Sell everything',()=>{let v=0;for(const n in P.bag)v+=P.bag[n]*ITEMS[n][0];P.bag={};P.coin+=v;say('Sold for '+v+' coins');hud()});
+else for(const [t,c,f] of[['Stronger fizz',60,()=>P.dmg++],['Spring arms',50,()=>P.spd+=.15],['Thick aluminum',70,()=>{P.max+=40;P.hp=P.max}],['Refill health',15,()=>P.hp=P.max]])
+add(`${t} (${c} coins)`,()=>{if(P.coin<c)return say('Not enough coins. Find loot and sell it.');P.coin-=c;f();say('Bought: '+t);hud()});
+add('Close',()=>s.style.display='none')}
+function press(k){
+if(k=='q'||k=='e')swing(k=='q'?0:1);
+if(k=='f'&&P.spray<=0){P.spray=.45;const fx=aim?aim.x:-Math.sin(P.yaw),fz=aim?aim.z:-Math.cos(P.yaw);
+for(let n=0;n<30;n++){const m=new T.Mesh(bg,bm);m.position.set(P.x+fx*.6,aim?aim.y:P.y+1.4,P.z+fz*.6);scene.add(m);bits.push({m,t:.45,v:new T.Vector3(fx*12+(R()-.5)*5,(R()-.5)*3,fz*12+(R()-.5)*5)})}
+for(const e of foes){const dx=e.x-P.x,dz=e.z-P.z,d=Math.hypot(dx,dz);if(!e.dead&&d<6&&(dx*fx+dz*fz)/d>.7){e.hp-=P.dmg;e.vx=fx*12;e.vz=fz*12;if(e.hp<=0){e.dead=30;e.m.visible=false;drop('Fizz core',e.x,e.z);say('Soda crushed! It dropped a Fizz core.')}}}}
+if(k=='r'){if(Math.hypot(P.x+7,P.z-8)<4)shop(false);else if(Math.hypot(P.x-7,P.z-8)<4)shop(true);else say('Walk up to a shop counter to use it.')}}
+const keys={};
+onkeydown=e=>{const k=e.key.toLowerCase();keys[k]=1;if(!e.repeat)press(k)};onkeyup=e=>keys[e.key.toLowerCase()]=0;
+document.querySelectorAll('#pad button').forEach(b=>{b.onpointerdown=()=>{keys[b.dataset.k]=1;press(b.dataset.k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=0});
+let drag=null;ren.domElement.onpointerdown=e=>drag=[e.pointerId,e.clientX,e.clientY];onpointerup=()=>drag=null;
+onpointermove=e=>{if(drag&&drag[0]==e.pointerId){P.yaw-=(e.clientX-drag[1])*.006;drag[1]=e.clientX;pitch=Math.max(-1,Math.min(.7,pitch-(e.clientY-drag[2])*.005));drag[2]=e.clientY}};
+say('Hold Q and E to run on your hands. Drag to look. Go through a tunnel to find loot.');hud();
+// VR
+// first-person hands: reach, plant, pull
+cam.rotation.order='YXZ';let pitch=-.15;
+const skin=new T.MeshStandardMaterial({color:0x6e1022,metalness:.6,roughness:.3});
+const fp=[-1,1].map(side=>{const h=new T.Mesh(new T.SphereGeometry(.13,20,14),steel),a=new T.Mesh(new T.CylinderGeometry(.05,.08,1,12),skin);cam.add(h,a);return{side,h,a,p:-1,hit:false}});
+function swing(i){const h=fp[i],o=fp[1-i];if(!ren.xr.isPresenting&&h.p<0&&(o.p<0||o.p>.55)){h.p=0;h.hit=false}}
+function fpHands(dt){fp.forEach((h,i)=>{if(h.p<0&&keys['qe'[i]])swing(i);
+let y=-.5,z=-.95;
+if(h.p>=0){h.p+=dt/.42;const p=h.p;
+if(p<.3){const k=p/.3;y=-.5+Math.sin(k*Math.PI)*.2-k*.25;z=-.95-k*.55}
+else{const k=Math.min(1,(p-.3)/.7);y=-.75-Math.sin(k*Math.PI)*.08+Math.max(0,k-.8)*1.25;z=-1.5+k*.9;
+if(!h.hit){h.hit=true;const ground=P.y<=floorAt(P.x,P.z)+.05,wall=[[.8,0],[-.8,0],[0,.8],[0,-.8]].some(([a,b])=>floorAt(P.x+a,P.z+b)>P.y+.2);
+if(ground||wall){const f=(P.last!=i?4.8:3.4)*P.spd;P.last=i;P.vx-=Math.sin(P.yaw)*f;P.vz-=Math.cos(P.yaw)*f;P.vy=wall?6.5:3}}}
+if(p>=1)h.p=-1}
+const hand=new T.Vector3(h.side*.55,y,z),sh=new T.Vector3(h.side*.5,-.8,0),d=hand.clone().sub(sh);
+h.h.position.copy(hand);h.a.position.copy(sh).addScaledVector(d,.5);h.a.scale.y=d.length();h.a.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())})}
+let aim=null,sel=0,turned=false,prevHead=null,uiT=0;
+const ITEMSHOP=[['Stronger fizz',60,()=>P.dmg++],['Spring arms',50,()=>P.spd+=.15],['Thick aluminum',70,()=>{P.max+=40;P.hp=P.max}],['Refill health',15,()=>P.hp=P.max]];
+const rig=new T.Group();scene.add(rig);rig.add(cam);ren.xr.enabled=true;
+const red=new T.MeshStandardMaterial({color:0x6e1022,metalness:.6,roughness:.3});
+const hands=[0,1].map(i=>{const grip=ren.xr.getControllerGrip(i),c=ren.xr.getController(i);rig.add(grip,c);
+const h={grip,c,src:null,prev:null,old:[],m:new T.Mesh(new T.SphereGeometry(.11,20,14),steel),a:new T.Mesh(new T.CylinderGeometry(.035,.05,1,10),red)};
+c.addEventListener('connected',e=>h.src=e.data);c.addEventListener('disconnected',()=>h.src=null);
+h.m.visible=h.a.visible=false;rig.add(h.m,h.a);return h});
+const ui=document.createElement('canvas');ui.width=512;ui.height=320;const uiTex=new T.CanvasTexture(ui);
+const watch=new T.Mesh(new T.PlaneGeometry(.32,.2),new T.MeshBasicMaterial({map:uiTex,depthTest:false}));watch.renderOrder=9;watch.visible=false;rig.add(watch);
+const near=()=>Math.hypot(P.x+7,P.z-8)<4?'buy':Math.hypot(P.x-7,P.z-8)<4?'sell':null;
+function drawUI(){const g=ui.getContext('2d');g.fillStyle='#2a1216';g.fillRect(0,0,512,320);g.fillStyle='#fff';g.font='bold 30px sans-serif';
+const at=near(),bag=Object.values(P.bag).reduce((a,b)=>a+b,0),L=['Health '+Math.ceil(P.hp)+'/'+P.max,'Coins '+P.coin+'   Bag '+bag];
+if(at=='buy')L.push(ITEMSHOP[sel][0]+': '+ITEMSHOP[sel][1]+' coins','A: next    Grip: buy');else if(at=='sell')L.push('Grip: sell everything');else L.push('Push the floor to move','Trigger: fizz spray');
+if(msgT>0)L.push($('msg').textContent);L.forEach((t,n)=>g.fillText(t,16,48+n*56,480));uiTex.needsUpdate=true}
+function vr(dt,frame){const pose=frame.getViewerPose(ren.xr.getReferenceSpace());if(!pose)return;
+const H=pose.transform.position,up=new T.Vector3(0,1,0),rot=v=>v.applyAxisAngle(up,P.yaw);
+if(prevHead){const d=rot(new T.Vector3(H.x-prevHead.x,0,H.z-prevHead.z));if(floorAt(P.x+d.x,P.z)<=P.y+.2)P.x+=d.x;if(floorAt(P.x,P.z+d.z)<=P.y+.2)P.z+=d.z}
+prevHead={x:H.x,z:H.z};
+const push=new T.Vector3();let n=0,stick=0;
+for(const h of hands){const src=h.src,gp=src&&src.gamepad;h.m.visible=h.a.visible=!!src;if(!src){h.prev=null;continue}
+const right=src.handedness=='right',sh=new T.Vector3(H.x,H.y-.25,H.z),loc=h.grip.position.clone().sub(sh).multiplyScalar(1.6).add(sh);
+const off=rot(new T.Vector3(loc.x-H.x,0,loc.z-H.z)),wx=P.x+off.x,wz=P.z+off.z,wy=P.y+loc.y,fl=floorAt(wx,wz);
+const solid=fl>wy-.12;
+if(solid&&h.prev){push.add(rot(h.prev.clone().sub(loc)));n++}
+h.prev=loc.clone();
+const shown=loc.clone();if(fl<3)shown.y=Math.max(shown.y,fl+.1-P.y);h.m.position.copy(shown);
+const dir=shown.clone().sub(sh);h.a.position.copy(sh).addScaledVector(dir,.5);h.a.scale.y=dir.length();h.a.quaternion.setFromUnitVectors(up,dir.normalize());
+if(!right){watch.position.copy(shown);watch.position.y+=.22;watch.lookAt(rot(new T.Vector3(H.x,H.y,H.z)).add(rig.position))}
+if(gp){const b=gp.buttons.map(x=>x.pressed),hit=i=>b[i]&&!h.old[i];
+if(b[0]){const q=new T.Quaternion();h.c.getWorldQuaternion(q);const f=new T.Vector3(0,0,-1).applyQuaternion(q);f.y=0;f.normalize();aim={x:f.x,z:f.z,y:wy};press('f');aim=null}
+const at=near();
+if(at=='buy'){if(hit(4))sel=(sel+1)%4;if(hit(1)){const [t,c,fn]=ITEMSHOP[sel];if(P.coin<c)say('Not enough coins');else{P.coin-=c;fn();say('Bought: '+t)}hud()}}
+if(at=='sell'&&hit(1)){let v=0;for(const k in P.bag)v+=P.bag[k]*ITEMS[k][0];P.bag={};P.coin+=v;say('Sold for '+v+' coins');hud()}
+if(right)stick=gp.axes[2]||0;h.old=b}}
+if(Math.abs(stick)>.7){if(!turned)P.yaw-=Math.sign(stick)*Math.PI/6;turned=true}else if(Math.abs(stick)<.3)turned=false;
+if(n){push.multiplyScalar(P.spd/(n*Math.max(dt,.001))).clampLength(0,9);P.vx=push.x;P.vy=push.y;P.vz=push.z}else P.vy-=9.8*dt;
+P.y+=P.vy*dt;if(P.y>5){P.y=5;P.vy=0}const g=floorAt(P.x,P.z);if(P.y<=g){P.y=g;if(P.vy<0)P.vy=0;if(!n){const k=Math.exp(-5*dt);P.vx*=k;P.vz*=k}}
+move(P,dt);
+const o=rot(new T.Vector3(H.x,0,H.z));rig.position.set(P.x-o.x,P.y,P.z-o.z);rig.rotation.y=P.yaw;
+me.position.set(P.x+Math.sin(P.yaw)*.25,P.y,P.z+Math.cos(P.yaw)*.25);me.rotation.y=P.yaw;me.scale.set(.6,Math.max(.3,(H.y-.45)/1.65),.6);
+watch.visible=true;if((uiT-=dt)<0){uiT=.2;drawUI()}}
+const vb=document.createElement('button');vb.textContent='Enter VR';vb.style.cssText='position:fixed;top:10px;right:10px';document.body.append(vb);
+vb.onclick=async()=>{if(!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))return say('No VR headset found. Open this in your headset browser, or on a PC with the headset connected.');
+const ses=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+ses.addEventListener('end',()=>{prevHead=null;rig.position.set(0,0,0);rig.rotation.y=0;me.scale.set(1,1,1);arms.forEach(a=>a.visible=true);watch.visible=false;hands.forEach(h=>{h.m.visible=h.a.visible=false;h.prev=null});sun.castShadow=true});
+sun.castShadow=false;arms.forEach(a=>a.visible=false);$('shop').style.display='none';await ren.xr.setSession(ses)};
+let last=performance.now(),tick=0;
+ren.setAnimationLoop((now,frame)=>{const dt=Math.min((now-last)/1000,.05);last=now;tick+=dt;
+P.yaw+=((keys.a||keys.arrowleft?1:0)-(keys.d||keys.arrowright?1:0))*2.6*dt;
+P.cd[0]-=dt;P.cd[1]-=dt;P.spray-=dt;P.safe-=dt;if((msgT-=dt)<0)$('msg').style.display='none';
+if(ren.xr.isPresenting){if(frame)vr(dt,frame)}else{P.vy-=13*dt;P.y+=P.vy*dt;const g=floorAt(P.x,P.z);if(P.y<g){P.y=g;P.vy=0}
+const drg=Math.exp(-(P.y<=g?2.4:.4)*dt);P.vx*=drg;P.vz*=drg;const sp=Math.hypot(P.vx,P.vz);if(sp>13){P.vx*=13/sp;P.vz*=13/sp}move(P,dt);
+me.position.set(P.x,P.y,P.z);me.rotation.y=P.yaw}
+arms.forEach(a=>{a.t=Math.max(0,a.t-dt);a.rotation.x=a.t?-.9+Math.sin((1-a.t/.28)*Math.PI)*-.2+(1-a.t/.28)*1.8:-.3});
+for(const e of foes){if(e.dead){if((e.dead-=dt)<=0){if(Math.hypot(P.x-e.sx,P.z-e.sz)>12){e.dead=0;e.hp=e.full;e.x=e.sx;e.z=e.sz;e.m.visible=true}else e.dead=5}continue}
+const dx=P.x-e.x,dz=P.z-e.z,d=Math.hypot(dx,dz),chase=d<15&&P.safe<=0&&cell(P.x,P.z).t!='lobby';
+const tx=chase?dx/d*e.s:0,tz=chase?dz/d*e.s:0;e.vx+=(tx-e.vx)*4*dt;e.vz+=(tz-e.vz)*4*dt;
+const ox=e.x,oz=e.z;move(e,dt);if(cell(e.x,e.z).t=='lobby'){e.x=ox;e.z=oz}
+e.m.position.set(e.x,Math.abs(Math.sin(tick*8+e.sx))*(chase?.25:0),e.z);if(chase)e.m.rotation.y=Math.atan2(dx,dz)+Math.PI;
+if(d<1.2&&P.y<1.4&&chase){P.hp-=22*dt;hud();if(P.hp<=0){P.bag={};P.hp=P.max;P.safe=10;say('You got dented and lost your bag. You have 10 seconds to get away.');hud()}}}
+for(let i=loot.length-1;i>=0;i--){const l=loot[i];l.m.rotation.y+=dt*2;l.m.rotation.x=.5;if(l.m.position.distanceTo(new T.Vector3(P.x,P.y+.7,P.z))<1.3){P.bag[l.n]=(P.bag[l.n]||0)+1;scene.remove(l.m);loot.splice(i,1);say('Picked up: '+l.n);hud()}}
+if(loot.length<8&&cell(P.x,P.z).t=='lobby')stock();
+for(let i=bits.length-1;i>=0;i--){const b=bits[i];b.m.position.addScaledVector(b.v,dt);if((b.t-=dt)<0){scene.remove(b.m);bits.splice(i,1)}}
+const vrOn=ren.xr.isPresenting;me.visible=vrOn;fp.forEach(h=>h.h.visible=h.a.visible=!vrOn);
+if(!vrOn){fpHands(dt);cam.position.set(P.x,P.y+1.55,P.z);cam.rotation.set(pitch,P.yaw,0)}
+sun.position.set(P.x+6,14,P.z+5);sun.target.position.set(P.x,0,P.z);
+ren.render(scene,cam)});
 </script></body></html>
